@@ -1,0 +1,86 @@
+# ⚠️  DEPRECATED — do not use for new deployments
+#
+# This file is superseded by deploy/compose.cloud.yml which supports two
+# isolated profiles (latest + production) connected to Layerbase managed
+# databases.  This file bundled a local Postgres and a single non-profiled
+# stack; it does not reflect the current architecture.
+#
+# Migration:
+#   1. Create deploy/env/production.env from deploy/env/production.env.example
+#   2. Run migrations with the Layerbase direct URL (see deploy/README.md §3)
+#   3. docker compose -f deploy/compose.cloud.yml --profile production up -d
+#
+# This file is retained for reference only.  It will be removed in a future
+# release.  See docs/environments.md for the naming map and architecture.
+#
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: landcrm-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-landcrm}
+      POSTGRES_USER: ${POSTGRES_USER:-landcrm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - landcrm_postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: landcrm-redis
+    volumes:
+      - landcrm_redis_data:/data
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: landcrm-api
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-landcrm}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-landcrm}
+      REDIS_URL: redis://redis:6379/0
+      QUEUE_BACKEND: redis
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be set}
+      SESSION_COOKIE_SECURE: "true"
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be set}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?PUBLIC_API_URL must be set}
+      WEB_APP_URL: ${WEB_APP_URL:?WEB_APP_URL must be set}
+      OIDC_ISSUER: ${OIDC_ISSUER:?OIDC_ISSUER must be set}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-landcrm-api}
+      OIDC_WEB_CLIENT_ID: ${OIDC_WEB_CLIENT_ID:-landcrm-web}
+      OIDC_WEB_CLIENT_SECRET: ${OIDC_WEB_CLIENT_SECRET:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_started
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: landcrm-worker
+    command: ["landcrm-worker"]
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-landcrm}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-landcrm}
+      REDIS_URL: redis://redis:6379/0
+      QUEUE_BACKEND: redis
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be set}
+      SESSION_COOKIE_SECURE: "true"
+    depends_on:
+      postgres:
+        condition: service_started
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  landcrm_postgres_data:
+  landcrm_redis_data:

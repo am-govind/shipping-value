@@ -1,0 +1,140 @@
+# deploy/compose.cloud.yml
+#
+# Two-profile cloud stack for LandForge on a single VM.
+#
+# Profiles
+# --------
+#   latest     → preprod / integration  (APP_ENV=staging, Layerbase DB "latest")
+#   production → live traffic           (APP_ENV=production, Layerbase DB "production")
+#
+# Usage
+# -----
+#   docker compose -f deploy/compose.cloud.yml --profile latest     up -d
+#   docker compose -f deploy/compose.cloud.yml --profile production up -d
+#
+# Each profile reads its own env file.  Copy the .example files and fill in real
+# values; never commit the real .env files.
+#
+#   cp deploy/env/latest.env.example     deploy/env/latest.env
+#   cp deploy/env/production.env.example deploy/env/production.env
+#
+# See deploy/README.md for full operation guide.
+#
+# IMPORTANT: There is no Postgres service here — both profiles use Layerbase
+# managed databases.  Do not add a local Postgres to this file.
+#
+# Redis instances are intentionally NOT shared between profiles.  Sharing would
+# allow job keys (landcrm:jobs) to collide between latest and production.
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # profile: latest  (preprod / integration)
+  # ---------------------------------------------------------------------------
+
+  redis-latest:
+    image: redis:7-alpine
+    container_name: landcrm-redis-latest
+    restart: unless-stopped
+    profiles: [latest]
+    volumes:
+      - landcrm_redis_latest:/data
+
+  api-latest:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: landcrm-api:latest
+    container_name: landcrm-api-latest
+    restart: unless-stopped
+    profiles: [latest]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    env_file: env/latest.env
+    environment:
+      # Pool budget for the API process (up to 10 connections out of 20 cap).
+      DB_POOL_SIZE: "5"
+      DB_MAX_OVERFLOW: "5"
+      DB_POOL_TIMEOUT: "30"
+      # Override Redis URL to the profile-specific container.
+      REDIS_URL: "redis://redis-latest:6379/0"
+    ports:
+      # Exposed on a non-standard port so production can also use 8000:8000.
+      # Reverse proxy (Caddy/nginx) routes the preprod hostname here.
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      - redis-latest
+
+  worker-latest:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: landcrm-api:latest
+    container_name: landcrm-worker-latest
+    restart: unless-stopped
+    profiles: [latest]
+    command: ["landcrm-worker"]
+    env_file: env/latest.env
+    environment:
+      # Workers hold fewer connections; leave headroom for API and migrations.
+      DB_POOL_SIZE: "2"
+      DB_MAX_OVERFLOW: "3"
+      DB_POOL_TIMEOUT: "30"
+      REDIS_URL: "redis://redis-latest:6379/0"
+    depends_on:
+      - redis-latest
+
+  # ---------------------------------------------------------------------------
+  # profile: production  (live traffic)
+  # ---------------------------------------------------------------------------
+
+  redis-production:
+    image: redis:7-alpine
+    container_name: landcrm-redis-production
+    restart: unless-stopped
+    profiles: [production]
+    volumes:
+      - landcrm_redis_production:/data
+
+  api-production:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: landcrm-api:production
+    container_name: landcrm-api-production
+    restart: unless-stopped
+    profiles: [production]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    env_file: env/production.env
+    environment:
+      DB_POOL_SIZE: "5"
+      DB_MAX_OVERFLOW: "5"
+      DB_POOL_TIMEOUT: "30"
+      REDIS_URL: "redis://redis-production:6379/0"
+    ports:
+      # Bind to loopback only; Caddy on the same VM terminates TLS and proxies here.
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      - redis-production
+
+  worker-production:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: landcrm-api:production
+    container_name: landcrm-worker-production
+    restart: unless-stopped
+    profiles: [production]
+    command: ["landcrm-worker"]
+    env_file: env/production.env
+    environment:
+      DB_POOL_SIZE: "2"
+      DB_MAX_OVERFLOW: "3"
+      DB_POOL_TIMEOUT: "30"
+      REDIS_URL: "redis://redis-production:6379/0"
+    depends_on:
+      - redis-production
+
+volumes:
+  landcrm_redis_latest:
+  landcrm_redis_production:
+

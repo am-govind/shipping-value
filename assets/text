@@ -1,0 +1,42 @@
+## Real-life analogy: the taxi stand at the mall
+
+Imagine Postgres is **the mall**. Your app (API or worker) is **you** running errands inside.
+
+**Without a pool**  
+Every time you need to go to one shop, you:
+
+1. Walk to the parking lot  
+2. Buy a new car  
+3. Drive to the mall entrance and pass security  
+4. Do one errand  
+5. Scrap the car  
+
+That’s slow, expensive, and the parking lot (Postgres) can only hold so many cars (**connection limit**). Under a busy Saturday, the lot fills up and people wait in line.
+
+**With a pool**  
+There’s a **taxi stand** just outside the mall (the pool inside your app process):
+
+1. You **take a taxi** that’s already running (**checkout** — `SessionLocal()` / `get_db`)  
+2. You visit several shops while you have it (run SQL for that request or job)  
+3. You **return the taxi to the stand** (**return** — `session.close()`)  
+4. The taxi **stays in the fleet** for the next person; you didn’t scrap it  
+
+The stand only keeps a **fixed number of taxis** ready (like SQLAlchemy’s **`pool_size`**). On a rush hour, they can call a few **extra** cabs from nearby (**`max_overflow`**), but only so many at once. If all cabs are out and none come back, the next person **waits** until one returns or until they give up (**pool timeout**).
+
+Important detail that matches your code: **returning the taxi is not the same as shutting down the company.** `session.close()` means “I’m done; put this connection back in the pool,” not “disconnect from Postgres forever.”
+
+---
+
+## How this maps to LandForge (still in plain terms)
+
+- **API container** = one taxi stand (its own fleet). Many users at once = many taxis out at once (one per in-flight HTTP request).  
+- **Worker container** = **another** taxi stand at the same mall (second process, second pool). Same mall, **separate fleets** — so both stands together can use up to **twice** as many “cars” at the mall unless you cap each stand.  
+- **Redis queue** = a ticket system: “Job #42 ready” — the worker sends **one** taxi to handle it, instead of the API stand also dispatching drivers for every job.
+
+---
+
+## One sentence summary
+
+A **connection pool** is a **reuse service**: borrow an already-open database connection, do your work, give it back so the next request doesn’t pay the full “buy a car and pass security” cost every time.
+
+If you want to lock this in, answer without looking: *After an API request finishes, where does the database connection go?* (Taxi-stand wording is fine.) I can then tie it to Lesson 2: why two containers mean two stands.

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ship LandForge on an Azure VM</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main>
+  <div class="eyebrow">LandForge deployment · Lesson 1</div>
+  <h1>Trace one request from browser to database</h1>
+  <p class="lede">A working deployment is a chain: DNS brings the browser to the VM, HTTPS protects that connection, the web app calls the API, and the API reads PostgreSQL or queues work in Redis.</p>
+
+  <div class="card">
+    <strong>Request path</strong>
+    <p>Browser → domain and TLS → Caddy → static React app or API → PostgreSQL / Redis → worker</p>
+    <p>Only Caddy needs public web ports. PostgreSQL, Redis, and the API's internal port should not be exposed to the internet.</p>
+  </div>
+
+  <h2>Why the repo needs a few deployment steps</h2>
+  <p><code>docker-compose.prod.yml</code> starts PostgreSQL/PostGIS, Redis, the API, and worker. It does not serve the Vite web build or terminate HTTPS. The API also needs its Alembic migrations and initial workspace created before the app has useful data.</p>
+  <p>The web login redirects through the API to the configured OIDC provider. A real login is only proven when the callback validates the provider tokens and `/api/v1/me` returns the signed-in user.</p>
+
+  <h2>Practice: explain the chain</h2>
+  <p class="prompt">Without looking at the guide, answer: if the page loads but API requests fail, which three links would you inspect first?</p>
+  <details><summary>Check your answer</summary><p>Check the built <code>VITE_API_BASE_URL</code>, Caddy's <code>/api/</code> reverse-proxy route, and the API container's health/logs. If requests reach the API but return 401, inspect the token issuer/audience/JWKS integration.</p></details>
+
+  <h2>Continue</h2>
+  <ul>
+    <li><a href="../docs/AZURE_VM_DEPLOYMENT.md">Open the full from-scratch Azure VM deployment guide</a></li>
+    <li><a href="../reference/azure-vm-deploy-quick-reference.html">Open the deployment quick reference</a></li>
+    <li>Primary source: <a href="https://learn.microsoft.com/azure/virtual-machines/linux/quick-create-portal?tabs=ubuntu">Microsoft's Linux VM quickstart</a></li>
+  </ul>
+  <p>If a step behaves differently on your account, ask me with the exact command and its output. Never paste passwords, private keys, or OIDC client secrets.</p>
+</main>
+</body>
+</html>

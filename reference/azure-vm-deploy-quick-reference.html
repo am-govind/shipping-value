@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LandForge Azure VM Quick Reference</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main>
+  <div class="eyebrow">Reference · Keep beside the terminal</div>
+  <h1>Azure VM deployment quick reference</h1>
+  <p class="lede">The full procedure and value-by-value setup are in the <a href="../docs/AZURE_VM_DEPLOYMENT.md">deployment guide</a>.</p>
+  <h2>Traffic</h2>
+  <div class="card"><strong>Internet → Caddy → app/API</strong><p>Allow inbound TCP 22 from your own IP, and TCP 80/443 from the internet. Do not allow 5432, 6379, or 8000 publicly.</p></div>
+  <h2>Production configuration</h2>
+  <ul>
+    <li>Keep production `.env` on the VM, mode <code>600</code>; never commit or share it.</li>
+    <li>Generate database and session secrets with <code>openssl rand -hex 32</code> and <code>openssl rand -hex 48</code>.</li>
+    <li>Set public URLs to the HTTPS domain, and CORS to a JSON list containing that origin.</li>
+    <li>Build the Vite app with production <code>VITE_API_BASE_URL</code>. OIDC secrets remain in the API environment.</li>
+  </ul>
+  <h2>First boot order</h2>
+  <ol>
+    <li>Verify auth provider/token validation before inviting real users.</li>
+    <li><code>docker compose -f docker-compose.prod.yml up -d postgres redis</code></li>
+    <li><code>docker compose -f docker-compose.prod.yml run --rm api alembic -c migrations/alembic.ini upgrade head</code></li>
+    <li>Start API and worker; run <code>python -m app.cli seed</code> and create the tenant.</li>
+    <li>Build the web app, configure Caddy, then check <code>/health</code>, <code>/ready</code>, and sign-in.</li>
+  </ol>
+  <h2>Daily commands</h2>
+  <div class="card"><code>docker compose -f docker-compose.prod.yml ps</code><br><code>docker compose -f docker-compose.prod.yml logs --tail=100 api worker</code><br><code>docker compose -f docker-compose.prod.yml pull</code><br><code>docker compose -f docker-compose.prod.yml up -d --build</code></div>
+  <h2>Before exposing it to users</h2>
+  <p>Test sign-in through the configured OIDC provider and verify the API-managed session. Confirm uploaded files persist after a container recreate and that both PostgreSQL and the file-storage volume have off-VM backups.</p>
+  <h2>Words used in the guide</h2>
+  <ul>
+    <li><strong>VM:</strong> a rented computer in Azure that runs the app's containers.</li>
+    <li><strong>NSG:</strong> Azure's network firewall rules for traffic entering or leaving the VM.</li>
+    <li><strong>Reverse proxy:</strong> Caddy receives browser traffic and forwards API paths to FastAPI.</li>
+    <li><strong>Named volume:</strong> Docker-managed disk storage that survives container replacement.</li>
+    <li><strong>Migration:</strong> a versioned database schema change applied by Alembic.</li>
+    <li><strong>OIDC/JWKS:</strong> identity-provider standards and public signing keys the API uses to verify user tokens.</li>
+  </ul>
+</main>
+</body>
+</html>

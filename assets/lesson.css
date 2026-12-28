@@ -1,0 +1,33 @@
+:root {
+  color-scheme: light;
+  --ink: #17211f;
+  --muted: #53615d;
+  --paper: #f7f6f1;
+  --card: #fffefa;
+  --line: #d8ded8;
+  --accent: #176b58;
+  --soft: #e8f2ed;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 17px/1.65 Georgia, "Iowan Old Style", serif;
+}
+main { width: min(760px, calc(100% - 36px)); margin: 56px auto 90px; }
+.eyebrow { color: var(--accent); font: 700 12px/1.4 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+h1, h2 { line-height: 1.15; letter-spacing: -.025em; }
+h1 { max-width: 680px; margin: 12px 0 18px; font-size: clamp(38px, 7vw, 60px); }
+h2 { margin-top: 42px; font-size: 28px; }
+p, li { color: var(--muted); }
+a { color: var(--accent); text-underline-offset: 3px; }
+.lede { max-width: 650px; font-size: 21px; }
+.card { margin: 28px 0; padding: 20px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.card strong { color: var(--ink); }
+code { padding: 2px 5px; border-radius: 4px; background: var(--soft); font-size: .88em; }
+ol { padding-left: 24px; }
+li { padding: 4px 0; }
+.prompt { border-left: 4px solid var(--accent); padding-left: 18px; }
+@media print { body { background: white; } main { width: auto; margin: 0; } .card { break-inside: avoid; } }

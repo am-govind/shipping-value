@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="LandForge CRM end-to-end data flow and routing guide">
+  <title>LandForge CRM — End-to-End Flows</title>
+  <style>
+    :root{color-scheme:light;--ink:#14213d;--muted:#5c6b82;--line:#d9e2ef;--paper:#f4f7fb;--card:#fff;--blue:#2563eb;--teal:#087f8c;--amber:#a45d00;--green:#16734a;--violet:#6843b8;--shadow:0 8px 28px #182b4b12}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.62 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    a{color:#174db7}header{background:#101a30;color:#fff;padding:48px max(24px,calc((100% - 1180px)/2)) 42px}header .eyebrow{color:#93b5ff;text-transform:uppercase;letter-spacing:.13em;font-size:12px;font-weight:700}h1{font-size:clamp(32px,5vw,54px);line-height:1.08;margin:10px 0 14px;letter-spacing:-.035em}header p{max-width:820px;color:#c4d1e5;font-size:17px;margin:0}
+    .wrap{max-width:1180px;margin:0 auto;padding:28px 22px 80px}.notice{background:#fff8e8;border:1px solid #f1d28d;border-radius:12px;padding:14px 18px;color:#593d0b;margin:8px 0 24px}.layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:26px;align-items:start}nav{position:sticky;top:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow);max-height:calc(100vh - 32px);overflow:auto}nav strong{display:block;margin:0 0 8px}nav a{display:block;text-decoration:none;padding:5px 8px;border-radius:7px;color:#41516a;font-size:13px}nav a:hover{background:#edf3ff;color:var(--blue)}main{min-width:0}.intro,.flow{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;margin-bottom:22px;box-shadow:var(--shadow)}h2{font-size:27px;line-height:1.2;margin:0 0 8px;letter-spacing:-.02em}h3{font-size:18px;margin:22px 0 8px}h4{font-size:14px;margin:0 0 7px}.muted{color:var(--muted)}.tag{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;border-radius:999px;padding:3px 9px;background:#e9f0ff;color:#1d4db4;margin-bottom:9px}.tag.green{background:#e7f7ef;color:var(--green)}.tag.amber{background:#fff3d8;color:var(--amber)}
+    .diagram{display:flex;align-items:stretch;gap:8px;overflow-x:auto;padding:16px 4px 20px;margin:10px 0}.node{flex:1 0 135px;min-width:135px;background:#f7faff;border:1px solid #cbd8ea;border-top:4px solid var(--blue);border-radius:10px;padding:12px;font-size:13px}.node.api{border-top-color:var(--teal);background:#f1fbfb}.node.db{border-top-color:var(--violet);background:#f7f4ff}.node.worker{border-top-color:var(--amber);background:#fffaf0}.node.user{border-top-color:#718096}.node .small{display:block;color:var(--muted);font-size:12px;margin-top:4px}.arrow{align-self:center;flex:0 0 28px;text-align:center;color:#73839a;font-size:21px;font-weight:700}.down{border-left:2px solid #91a2bb;padding:1px 0 1px 16px;margin:10px 0 15px 12px;color:#43536b}.routebox{background:#101a30;color:#e1e9f6;border-radius:10px;padding:13px 16px;overflow:auto;font:12.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap}.routebox b{color:#8ac9ff;font-weight:600}.routebox em{color:#b9a5ff;font-style:normal}.routebox code{color:#a6e4be}
+    table{width:100%;border-collapse:collapse;margin:10px 0 18px;font-size:13px}th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}th{background:#f2f6fc;color:#32445f;font-size:12px;text-transform:uppercase;letter-spacing:.04em}td code{font-size:12px;color:#163d8b;overflow-wrap:anywhere}.sequence{counter-reset:step;list-style:none;padding:0;margin:12px 0}.sequence li{counter-increment:step;position:relative;padding:0 0 14px 42px;margin:0 0 6px;border-left:2px solid #d6e0ee;margin-left:15px}.sequence li:last-child{border-left-color:transparent}.sequence li:before{content:counter(step);position:absolute;left:-16px;top:0;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#e9f0ff;color:var(--blue);font-weight:800;border:2px solid white}.callout{border-left:4px solid var(--teal);background:#effafb;padding:12px 15px;margin:14px 0;border-radius:0 9px 9px 0}.callout.warn{border-color:var(--amber);background:#fff8e9}.pill{display:inline-block;background:#eef2f7;padding:1px 7px;border-radius:6px;font:12px ui-monospace,monospace}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.mini{border:1px solid var(--line);border-radius:10px;padding:13px}.smallprint{font-size:12px;color:var(--muted)}footer{text-align:center;color:var(--muted);padding:24px}
+    @media(max-width:850px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none;columns:2}.grid2{grid-template-columns:1fr}}@media print{body{background:#fff;font-size:12px}.layout{display:block}nav{position:static;max-height:none;box-shadow:none;margin-bottom:18px;columns:3}.flow,.intro{box-shadow:none;break-inside:avoid}header{padding:25px}.diagram{overflow:visible}.node{min-width:0;font-size:10px}.arrow{flex-basis:15px}a{color:inherit;text-decoration:none}}
+  </style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">LandForge CRM · System walkthrough</div>
+  <h1>End-to-end flows<br>and where each request goes</h1>
+  <p>A code-grounded map of the implemented CRM: browser and mobile entry points, API routes, service rules, database records, files, queues, and the worker. Follow the sections in order for the full product data-flow diagrams (DFDs).</p>
+</header>
+<div class="wrap">
+  <div class="notice"><strong>Scope:</strong> this describes the repository’s current implementation, not a proposed design. The API is a modular monolith: “routed to” means a FastAPI router/module inside the same API process. Authorization and tenant scoping happen on the server even when the UI hides an action. Broker self-service, OCR, e-signatures, external payment processing, and accounting integrations are not implemented.</div>
+  <div class="layout">
+    <nav aria-label="Contents"><strong>On this page</strong>
+      <a href="#map">1. System map</a><a href="#request">2. Request lifecycle</a><a href="#auth">3. Sign-in and session</a><a href="#tenant">4. Tenant and membership</a><a href="#property">5. Owner and property</a><a href="#deal">6. Acquisition deal</a><a href="#workflow">7. Workflow and diligence</a><a href="#documents">8. Documents</a><a href="#maps">9. Maps and geometry</a><a href="#field">10. Field work</a><a href="#finance">11. Acquisition payments</a><a href="#inventory">12. Site inventory</a><a href="#sales">13. Project sales and billing</a><a href="#async">14. Queues and notifications</a><a href="#mobile">15. Mobile offline sync</a><a href="#security">16. Security and tenancy</a><a href="#ops">17. Deployment and operations</a><a href="#routing">18. Router index</a><a href="#limits">19. Limits / not built</a>
+    </nav>
+    <main>
+      <section class="intro" id="map">
+        <span class="tag">Start here</span><h2>1. System map</h2>
+        <p>The parcel is the core business record. Owners connect to properties; properties can have historical acquisition deals; deal activity brings in documents, visits, maps, tasks, diligence, and payments. A closed acquisition can then create a project and its sales inventory.</p>
+        <div class="diagram" aria-label="Architecture overview">
+          <div class="node user"><b>Web CRM</b><span class="small">React + Vite<br>pages, forms, navigation</span></div><div class="arrow">→</div>
+          <div class="node user"><b>Field app</b><span class="small">Expo / React Native<br>visits, GPS, tasks, offline</span></div><div class="arrow">→</div>
+          <div class="node api"><b>Typed API client</b><span class="small">packages/api-client<br>HTTP, cookies or bearer</span></div><div class="arrow">→</div>
+          <div class="node api"><b>FastAPI</b><span class="small">routers → dependencies → services<br>permissions + tenant scope</span></div><div class="arrow">→</div>
+          <div class="node db"><b>PostgreSQL / PostGIS</b><span class="small">SQLAlchemy records<br>migrations define schema</span></div>
+        </div>
+        <div class="diagram">
+          <div class="node api"><b>FastAPI request</b><span class="small">commits domain record + queued job row</span></div><div class="arrow">→</div>
+          <div class="node db"><b>Transactional outbox</b><span class="small">background_jobs row in same DB transaction</span></div><div class="arrow">→</div>
+          <div class="node worker"><b>Redis queue + worker</b><span class="small">or local inline/thread backend</span></div><div class="arrow">→</div>
+          <div class="node worker"><b>External / stored result</b><span class="small">email, map provider, reminder, job status</span></div>
+        </div>
+        <div class="callout">Storage is accessed through a provider-neutral interface: local files in development, S3-compatible private object storage when configured. The API serves authorized downloads or short-lived presigned URLs where available.</div>
+      </section>
+
+      <section class="flow" id="request">
+        <span class="tag">Common path</span><h2>2. What happens to an API request</h2>
+        <div class="diagram"><div class="node user"><b>UI action</b><span class="small">React Query / screen event</span></div><div class="arrow">→</div><div class="node api"><b>api-client</b><span class="small">base URL + headers + credentials</span></div><div class="arrow">→</div><div class="node api"><b>FastAPI router</b><span class="small">parse path, body, query</span></div><div class="arrow">→</div><div class="node api"><b>Dependencies</b><span class="small">DB, identity, permissions, tenant</span></div><div class="arrow">→</div><div class="node api"><b>Service</b><span class="small">business rules + audit</span></div><div class="arrow">→</div><div class="node db"><b>SQLAlchemy</b><span class="small">transaction commit / rollback</span></div></div>
+        <ol class="sequence"><li><b>Frontend sends a typed REST request.</b> Web uses cookie mode (`credentials: include`, plus `X-Requested-With: landcrm`); mobile uses bearer mode and adds `Authorization: Bearer …`. Optional tenant and branch selection are sent as headers.</li><li><b>Middleware wraps the request.</b> Request ID, rate limit, CORS, and error handling are applied in the API app.</li><li><b>Router resolves dependencies.</b> `get_db` provides a SQLAlchemy session; `get_ctx` authenticates and resolves the user and context. `TenantCtx` and `requires(...)` add tenant and permission checks.</li><li><b>Service enforces the domain rules.</b> It scopes tenant-owned rows, checks role/branch visibility, validates state transitions and related records, and writes audit events.</li><li><b>Database transaction commits.</b> On failure it rolls back. A response schema converts the domain result to JSON. The API client converts non-2xx results into `ApiError`.</li><li><b>UI refreshes.</b> React Query invalidates/reloads relevant cache keys; the mobile client may queue offline writes for later synchronization.</li></ol>
+        <div class="routebox"><b>Example route resolution</b>
+PATCH /api/v1/tenant/members/{membership_id}
+  app.main: api prefix /api/v1 includes identity_router
+  identity.router: PATCH /tenant/members/{membership_id}
+  dependencies: DB + permission/context checks
+  identity.service: role and branch membership update
+  tables: tenant_memberships + membership_roles (+ audit_events)
+  response: MemberOut → packages/api-client → TeamAdmin UI</div>
+      </section>
+
+      <section class="flow" id="auth">
+        <span class="tag">Identity</span><h2>3. Sign-in, callback, session, and API authentication</h2>
+        <p>In deployed OIDC mode, the browser does not hold provider tokens. The API is the OIDC client (a backend-for-frontend): it handles the redirect and callback, persists encrypted tokens, and returns an HttpOnly session cookie.</p>
+        <div class="diagram"><div class="node user"><b>Web sign-in</b><span class="small">GET /auth/login</span></div><div class="arrow">→</div><div class="node api"><b>API creates attempt</b><span class="small">state, nonce, PKCE verifier<br>login_attempts</span></div><div class="arrow">→</div><div class="node user"><b>OIDC provider</b><span class="small">Auth0 today; generic OIDC adapter</span></div><div class="arrow">→</div><div class="node api"><b>API callback</b><span class="small">code exchange + token validation</span></div><div class="arrow">→</div><div class="node db"><b>User + session</b><span class="small">users, web_sessions</span></div><div class="arrow">→</div><div class="node user"><b>Web CRM</b><span class="small">GET /api/v1/me loads context</span></div></div>
+        <ol class="sequence"><li>Web `MeProvider` calls `GET /api/v1/me`. If unauthorized, it renders the sign-in/account chooser; it does not assume a user is authenticated.</li><li>The browser navigates to API `GET /auth/login`. API stores one-time state, nonce, PKCE verifier, return URL, expiry in `login_attempts`, then redirects to the provider. It also sets a state cookie.</li><li>The identity provider authenticates the person and redirects to API `GET /auth/callback?code=…&state=…`.</li><li>API validates state cookie and attempt/expiry, redeems code with PKCE, validates ID token issuer/audience/nonce/signature and access token issuer/audience/signature, and checks both subjects match.</li><li>`identity.service.upsert_user_from_claims` updates or creates `users` using the issuer + subject identity. It syncs email/name/email_verified and accepts pending invitations for the matching verified email. The login event is audited.</li><li>API encrypts provider tokens into `web_sessions`, sets `landcrm_session` HttpOnly/Secure cookie, removes the state cookie, and redirects to the allowed web URL.</li><li>Subsequent cookie-mode API requests send the session automatically. `get_ctx` hashes the cookie, loads session, refreshes provider access token server-side when near expiry, validates it, resolves current membership/roles/permissions, then routes the request.</li><li>Cookie-authenticated mutations require `X-Requested-With: landcrm` (CSRF check). `POST /auth/logout` revokes the app session, attempts provider refresh-token revocation, clears cookie, and may return the provider logout URL.</li></ol>
+        <div class="routebox"><b>Relevant routes / implementation</b>
+GET  /auth/login                         identity.router.login
+GET  /auth/callback                      identity.router.callback
+POST /auth/logout                        identity.router.logout
+GET  /api/v1/me                          identity.router.me
+GET  /api/v1/permissions                 identity.router.permissions
+Implementation: core/auth/oidc.py · identity/sessions.py · core/deps.py</div>
+        <div class="callout warn"><b>Deployment consequence:</b> if web and API are on different sites, cookie SameSite/Secure, credentialed CORS, and browser third-party-cookie rules matter. A provider switch does not remove this browser-cookie constraint.</div>
+      </section>
+
+      <section class="flow" id="tenant">
+        <span class="tag">Platform administration</span><h2>4. Create a tenant, invite its first administrator, add a team</h2>
+        <div class="diagram"><div class="node user"><b>System admin</b><span class="small">Administration UI</span></div><div class="arrow">→</div><div class="node api"><b>Identity router</b><span class="small">/admin/tenants<br>/admin/tenant-administrators</span></div><div class="arrow">→</div><div class="node api"><b>Identity service</b><span class="small">create tenant, seed roles,<br>invite / link admin</span></div><div class="arrow">→</div><div class="node db"><b>Tenant identity records</b><span class="small">tenants, roles, memberships,<br>invitations, membership_roles</span></div><div class="arrow">→</div><div class="node worker"><b>Email job (optional)</b><span class="small">Brevo invitation message</span></div></div>
+        <ol class="sequence"><li>A system administrator creates the company from Administration. The backend route checks platform-level authority and calls `identity.service.create_tenant`.</li><li>Tenant creation also provisions the default tenant roles and permissions. The admin then invites the first tenant administrator (or platform admin grants the tenant-admin role to an existing membership).</li><li>Invitation persists an email, target tenant, role set, optional branch, token/state, and expiry in `tenant_invitations`. Email is queued if Brevo is configured; an invitation record can exist without email delivery.</li><li>The invitee signs in through OIDC. The callback upserts the provider identity. If Auth0/IdP email is verified and matches a pending invitation, the invitation is accepted and `tenant_memberships` plus `membership_roles` are created/updated.</li><li>Tenant administrator invites users, sets role(s), and may assign a branch. Later role changes go through the membership update route; the account itself is not deactivated when changing a role.</li><li>On `GET /api/v1/me`, backend returns current tenant selection, memberships, role keys, permissions, and branch context. The workspace selector uses these memberships to open a tenant.</li></ol>
+        <div class="routebox"><b>Routes</b>
+POST   /api/v1/admin/tenants
+GET    /api/v1/admin/tenants
+PATCH  /api/v1/admin/tenants/{tenant_id}/status
+GET    /api/v1/admin/tenant-administrators
+POST   /api/v1/admin/tenants/{tenant_id}/administrators
+PATCH  /api/v1/admin/tenant-administrators/{membership_id}
+GET    /api/v1/tenant/members · PATCH /api/v1/tenant/members/{membership_id}
+POST   /api/v1/tenant/invitations · GET /api/v1/tenant/invitations
+GET/POST/PUT /api/v1/tenant/roles[/{role_id}]</div>
+        <div class="callout">System admin is a platform identity flag. Tenant admin is a role on a tenant membership. An admin can inspect/manage platform configuration without selecting a tenant; business records still need a tenant workspace.</div>
+      </section>
+
+      <section class="flow" id="property">
+        <span class="tag">Acquisition foundation</span><h2>5. Owner and property records</h2>
+        <p>Owners and properties are connected by time-aware ownership rows rather than a single owner field. This preserves multiple owners and historical ownership.</p>
+        <div class="diagram"><div class="node user"><b>CRM user</b><span class="small">Owners / Properties screens</span></div><div class="arrow">→</div><div class="node api"><b>owners router</b><span class="small">/owners</span></div><div class="arrow">↔</div><div class="node db"><b>owners + contacts</b><span class="small">owners, owner_contacts</span></div><div class="arrow">↔</div><div class="node db"><b>properties</b><span class="small">properties + assignments</span></div><div class="arrow">↔</div><div class="node api"><b>properties router/service</b><span class="small">ownership rows + validation</span></div></div>
+        <ol class="sequence"><li>Create or find an owner using `GET/POST /api/v1/owners`; contact methods are nested under the owner. Owner verification is recorded as an explicit state/action.</li><li>Create a property under `/api/v1/properties`. Backend validates geography and tenant-scoped references, and computes derived values.</li><li>Attach one or more owners through `/properties/{property_id}/owners` with ownership percentages and validity. End ownership instead of erasing history. Verification is tracked per property-owner relationship.</li><li>Optional property assignments restrict visibility/work allocation. Map pins and ownership summary are separate read endpoints.</li><li>Properties become inputs to acquisition deals, field visits, documents, geometry, map views, and inventory.</li></ol>
+        <div class="routebox"><b>Routes</b>
+GET/POST /api/v1/owners · GET/PATCH /api/v1/owners/{owner_id}
+POST /api/v1/owners/{id}/contacts · POST /api/v1/owners/{id}/verification
+GET/POST /api/v1/properties · GET/PATCH /api/v1/properties/{id}
+GET/POST /api/v1/properties/{id}/owners · POST .../owners/{po_id}/end
+POST .../owners/{po_id}/verification · GET .../ownership-summary
+GET /api/v1/properties/map-pins · POST .../assignments</div>
+      </section>
+
+      <section class="flow" id="deal">
+        <span class="tag">Core business flow</span><h2>6. Start and manage an acquisition deal</h2>
+        <div class="diagram"><div class="node db"><b>Property + owners</b><span class="small">selected tenant parcel</span></div><div class="arrow">→</div><div class="node user"><b>Deal form</b><span class="small">price, type, parties, workflow</span></div><div class="arrow">→</div><div class="node api"><b>deals router</b><span class="small">POST /deals</span></div><div class="arrow">→</div><div class="node api"><b>deals.service.create_deal</b><span class="small">validate active-deal rule,<br>snapshot ownership, make stages</span></div><div class="arrow">→</div><div class="node db"><b>Deal aggregate</b><span class="small">deals, snapshots, stages,<br>checklist, audit event</span></div></div>
+        <ol class="sequence"><li>User selects a property and starts a deal. API requires tenant scope and deal-write permission; service verifies the property belongs to that tenant.</li><li>Service enforces the “one active deal per property” protection. Exceptional override requires the permission and a recorded reason.</li><li>Current owners are copied into a deal ownership snapshot so later ownership edits do not rewrite the deal’s historical basis.</li><li>Service resolves an activated workflow for the land type (or configured activation), creates the runtime deal stages/checklist, and records the creation in the audit trail.</li><li>Assignments, negotiation entries, agreements, diligence items, and financial records are attached through deal-specific routes. The control-center/reporting endpoint aggregates current facts for the deal screen.</li><li>Deal is progressed through explicit stage transitions; close records outcome/reason. Reopen requires an explicit reason and active-deal checks.</li></ol>
+        <div class="routebox"><b>Routes</b>
+GET/POST /api/v1/deals · GET/PATCH /api/v1/deals/{deal_id}
+GET/POST /api/v1/deals/{id}/transitions · POST /{id}/close · POST /{id}/reopen
+GET/POST /{id}/assignments · GET/POST /{id}/ownership-snapshots
+GET/POST/PATCH /{id}/due-diligence[/{item_id}]
+GET/POST /{id}/negotiations · GET/POST/PATCH /{id}/agreements[/{agreement_id}]
+GET /api/v1/reports/deals/{deal_id}/control-center</div>
+      </section>
+
+      <section class="flow" id="workflow">
+        <span class="tag">Configuration → runtime</span><h2>7. Workflow templates, deal stages, checklist, and due diligence</h2>
+        <div class="diagram"><div class="node user"><b>System admin</b><span class="small">authors global template</span></div><div class="arrow">→</div><div class="node api"><b>workflows router/service</b><span class="small">draft → validate → publish</span></div><div class="arrow">→</div><div class="node db"><b>Global version</b><span class="small">immutable published version</span></div><div class="arrow">→</div><div class="node user"><b>Tenant admin</b><span class="small">activates version + labels/SLA</span></div><div class="arrow">→</div><div class="node db"><b>Tenant activation</b><span class="small">used to instantiate new deals</span></div></div>
+        <p>Template authoring and tenant activation are separate paths. A published version is immutable; a change is made in a new draft/version. A tenant can configure stage labels, SLA days, land types, and hide optional checklist items. A required checklist item cannot be hidden.</p>
+        <div class="diagram"><div class="node db"><b>Deal version snapshot</b><span class="small">runtime stages/checklist</span></div><div class="arrow">↔</div><div class="node user"><b>Deal control center</b><span class="small">complete checklist, attach evidence</span></div><div class="arrow">→</div><div class="node api"><b>Transition service</b><span class="small">validate order, required work,<br>reason for backward/bypass</span></div><div class="arrow">→</div><div class="node db"><b>Transition/audit history</b><span class="small">actor, from/to, reason, time</span></div></div>
+        <div class="routebox"><b>Configuration routes</b>
+POST /api/v1/admin/workflow-templates
+POST /api/v1/admin/workflow-templates/{template_id}/versions
+PUT  /api/v1/admin/workflow-versions/{version_id}
+POST /api/v1/admin/workflow-versions/{version_id}/publish|retire
+GET/POST/PATCH /api/v1/workflow-activations[/{activation_id}]
+<b>Runtime routes</b>
+GET /api/v1/deals/{id}/stages · PATCH /{id}/checklist/{item_id}
+POST /{id}/checklist/{item_id}/bypass · POST /{id}/transitions</div>
+        <div class="callout">Existing deals keep their workflow version. Retiring a version blocks future activation but does not rewrite the version/history already attached to deals.</div>
+      </section>
+
+      <section class="flow" id="documents">
+        <span class="tag">Evidence and governance</span><h2>8. Upload, version, review, grant, and download documents</h2>
+        <div class="diagram"><div class="node user"><b>Web / mobile</b><span class="small">multipart upload</span></div><div class="arrow">→</div><div class="node api"><b>documents router</b><span class="small">auth + required permission</span></div><div class="arrow">→</div><div class="node api"><b>documents.service</b><span class="small">classify, scope, check sensitivity</span></div><div class="arrow">→</div><div class="node worker"><b>Object storage</b><span class="small">write-once key, size/type/hash</span></div><div class="arrow">→</div><div class="node db"><b>Document metadata</b><span class="small">documents, versions, reviews,<br>access grants, audit</span></div></div>
+        <ol class="sequence"><li>Client sends file and relationship (property/deal) to `POST /api/v1/documents`. Router validates request and service checks file class, tenant scope, allowed type/size, and sensitivity policy.</li><li>Storage generates a tenant-scoped unique key and stores the object immutably. The service saves metadata and a `DocumentVersion` including content type, size, digest, uploader, and note.</li><li>Replacement uploads create a new version; prior object/version remains as history. Review is a separate decision endpoint and produces review/audit records.</li><li>Sensitive document access checks tenant, role/permission, scope, and optionally explicit `DocumentAccessGrant`; denied access itself is auditable.</li><li>Download route checks access first, then streams the private object or returns a short-lived presigned link. Completeness endpoint compares relevant docs to tenant required-document rules.</li><li>Background job periodically checks expiry and sends deduplicated notifications to uploader/reviewer/assignees.</li></ol>
+        <div class="routebox"><b>Routes</b>
+GET/POST /api/v1/document-classes
+GET/POST /api/v1/required-document-rules · DELETE .../{rule_id}
+GET/POST /api/v1/documents · GET/PATCH /api/v1/documents/{id}
+POST /api/v1/documents/{id}/versions
+GET /api/v1/documents/{id}/versions/{version_no}/download
+POST /api/v1/documents/{id}/review · GET .../reviews · GET/POST .../grants</div>
+      </section>
+
+      <section class="flow" id="maps">
+        <span class="tag">Spatial data</span><h2>9. Map uploads, geometry review, and nearby features</h2>
+        <div class="diagram"><div class="node user"><b>Property map screen</b><span class="small">upload file / draw GeoJSON</span></div><div class="arrow">→</div><div class="node api"><b>maps router/service</b><span class="small">property-scoped upload</span></div><div class="arrow">→</div><div class="node worker"><b>maps.process_upload</b><span class="small">GeoJSON/KML parse;<br>PDF/image needs tracing</span></div><div class="arrow">→</div><div class="node db"><b>Geometry versions</b><span class="small">draft → submitted → approved/rejected</span></div><div class="arrow">→</div><div class="node api"><b>MapLibre UI / PostGIS</b><span class="small">active geometry + spatial features</span></div></div>
+        <ol class="sequence"><li>Upload is saved as a private object and mapped to property/tenant metadata. A processing-run record and job are created.</li><li>Worker parses GeoJSON/KML into draft geometry versions. PDF and image scans are marked `needs_manual_trace`; the code does not claim OCR/vectorization of those scans.</li><li>A user may draw/edit geometry to create a version. It must be submitted, then an authorized reviewer approves or rejects it. Approval changes the active geometry; source uploads remain immutable.</li><li>Nearby features can be refreshed asynchronously using the configured map provider. Geo endpoint and map pins supply display-oriented data to the web map.</li></ol>
+        <div class="routebox"><b>Routes</b>
+POST/GET /api/v1/properties/{id}/map-uploads
+GET /api/v1/map-uploads/{upload_id}/file · POST .../reprocess
+GET /api/v1/properties/{id}/geometries · GET .../geometry/active
+POST /api/v1/properties/{id}/geometries
+POST /api/v1/geometries/{id}/submit|approve|reject
+GET/POST /api/v1/properties/{id}/nearby · GET /api/v1/geocode</div>
+      </section>
+
+      <section class="flow" id="field">
+        <span class="tag">Field operations</span><h2>10. Tasks and site visits</h2>
+        <div class="diagram"><div class="node user"><b>Coordinator / field user</b><span class="small">schedule visit or assign task</span></div><div class="arrow">→</div><div class="node api"><b>site-visits / tasks routers</b><span class="small">tenant + assignment visibility</span></div><div class="arrow">→</div><div class="node db"><b>Visits, attendees, tasks</b><span class="small">planned → checked in → completed</span></div><div class="arrow">→</div><div class="node user"><b>Mobile field app</b><span class="small">GPS, notes, photos, follow-up</span></div><div class="arrow">→</div><div class="node db"><b>Audit + notifications</b><span class="small">field actions linked to property/deal</span></div></div>
+        <p>Visits can be associated with a property and/or deal; attendees and assigned work determine visibility. The field user checks in/out with GPS, adds notes/media, and can create a follow-up task. Task records may reference a deal, property, visit, assignee, due date, and completion actor/time.</p>
+        <div class="routebox"><b>Routes</b>
+GET/POST /api/v1/site-visits · GET/PATCH /api/v1/site-visits/{id}
+POST /api/v1/site-visits/{id}/check-in|check-out|notes|media
+GET /api/v1/site-visits/{id}/media/{media_id}/file
+POST /api/v1/site-visits/{id}/follow-up-tasks
+GET/POST /api/v1/tasks · GET/PATCH /api/v1/tasks/{task_id}</div>
+      </section>
+
+      <section class="flow" id="finance">
+        <span class="tag">Acquisition finance</span><h2>11. Deal payment milestones and receipts</h2>
+        <div class="diagram"><div class="node user"><b>Deal finance tab</b><span class="small">planned milestone / payment details</span></div><div class="arrow">→</div><div class="node api"><b>payments router/service</b><span class="small">validate and record</span></div><div class="arrow">→</div><div class="node db"><b>Payment milestone</b><span class="small">planned / partial / paid / overdue</span></div><div class="arrow">→</div><div class="node user"><b>Reviewer</b><span class="small">approve / reject / reverse with note</span></div><div class="arrow">→</div><div class="node db"><b>Financial summary + audit</b><span class="small">due, paid, balance</span></div></div>
+        <p>This flow is for acquisition deal finance. A milestone describes expected money; payment records capture actual payment/receipt evidence. A receipt is not automatically an approved payment. Decisions and reversals are explicit state transitions and require their corresponding permissions/reasons.</p>
+        <div class="routebox"><b>Routes</b>
+GET /api/v1/deals/{id}/financials · GET/POST /payment-milestones
+PATCH /api/v1/deals/{id}/payment-milestones/{milestone_id}
+POST /api/v1/deals/{id}/payment-milestones/{id}/decision|cancel
+GET/POST /api/v1/deals/{id}/payments
+POST /api/v1/deals/{id}/payments/{payment_id}/decision|reverse</div>
+      </section>
+
+      <section class="flow" id="inventory">
+        <span class="tag">Approved inventory</span><h2>12. Site and plot inventory revisions</h2>
+        <div class="diagram"><div class="node user"><b>Inventory editor</b><span class="small">create record / propose edit</span></div><div class="arrow">→</div><div class="node api"><b>inventory router/service</b><span class="small">validate fields + references</span></div><div class="arrow">→</div><div class="node db"><b>site_records</b><span class="small">approved current data</span></div><div class="arrow">↔</div><div class="node db"><b>site_record_revisions</b><span class="small">pending proposed changes</span></div><div class="arrow">→</div><div class="node user"><b>Authorized approver</b><span class="small">approve applies; reject retains history</span></div></div>
+        <p>Creation/matching suggestions help avoid duplicate site records. Proposed changes are kept as revisions and do not silently overwrite the approved record. Approval applies the revision; rejection records the decision.</p>
+        <div class="routebox"><b>Routes</b>
+GET /api/v1/inventory/next-site-id · POST /match-suggestions
+GET/POST /api/v1/inventory/sites · GET /sites/{site_id}
+POST /api/v1/inventory/sites/{site_id}/revisions
+GET /api/v1/inventory/revisions
+POST /api/v1/inventory/revisions/{revision_id}/approve|reject</div>
+      </section>
+
+      <section class="flow" id="sales">
+        <span class="tag">Project sales</span><h2>13. Closed deal → project → unit → lead → reservation → booking → billing</h2>
+        <div class="diagram"><div class="node db"><b>Closed acquisition deal</b><span class="small">source land / property</span></div><div class="arrow">→</div><div class="node api"><b>Create project</b><span class="small">from deal or standalone</span></div><div class="arrow">→</div><div class="node db"><b>Project + units</b><span class="small">unit number, area, price, status</span></div><div class="arrow">→</div><div class="node db"><b>Broker / lead</b><span class="small">attribution + prospective buyer</span></div><div class="arrow">→</div><div class="node api"><b>Reservation</b><span class="small">time-bound hold, approval decision</span></div><div class="arrow">→</div><div class="node db"><b>Booking + milestones</b><span class="small">demand notes + receipt review</span></div></div>
+        <ol class="sequence"><li>Sales user creates a project from a closed deal (`/sales/projects/from-deals/{deal_id}`) or creates one directly. Units represent sellable inventory and may be assigned to branches/salespeople.</li><li>Broker and lead records establish channel attribution and buyer identity. Leads can be assigned to sales staff subject to branch rules.</li><li>A unit reservation creates a time-limited hold, preventing concurrent sale during its hold period. Authorized reviewer approves or rejects it; worker periodically expires stale reservations.</li><li>Approved reservation converts into a booking. A booking can be marked sold through the sales lifecycle.</li><li>Project milestones describe construction/payment triggers. Completing a milestone generates buyer demand notes for relevant bookings.</li><li>Buyer submits a receipt against a demand note. Accounts/admin reviews and approves/rejects it. Scheduled reminders notify relevant tenant/branch staff of upcoming, due, and overdue notes.</li></ol>
+        <div class="routebox"><b>Routes</b>
+GET/POST /api/v1/sales/projects · POST /projects/from-deals/{deal_id}
+GET/POST /projects/{project_id}/units · GET/POST /brokers · GET/POST /leads
+POST /api/v1/sales/units/{unit_id}/reservations
+GET /api/v1/sales/reservations · POST /reservations/{id}/decision
+GET /api/v1/sales/bookings · POST /bookings/{id}/mark-sold
+GET/POST/PATCH /projects/{id}/milestones[/{milestone_id}]
+POST /milestones/{id}/complete · GET /demand-notes
+GET/POST /demand-notes/{id}/receipts · POST /receipts/{id}/decision</div>
+        <div class="callout warn">This is an internal CRM sales and billing workflow. The repository does not implement a public broker portal, external checkout/payment gateway, accounting integration, or automatic bank reconciliation.</div>
+      </section>
+
+      <section class="flow" id="async">
+        <span class="tag">Background work</span><h2>14. Queue, worker, notification, and scheduled jobs</h2>
+        <div class="diagram"><div class="node api"><b>Router/service</b><span class="small">enqueue(kind, payload)</span></div><div class="arrow">→</div><div class="node db"><b>background_jobs</b><span class="small">transactional outbox record</span></div><div class="arrow">→</div><div class="node worker"><b>After commit</b><span class="small">Redis list or local thread</span></div><div class="arrow">→</div><div class="node worker"><b>Worker handler</b><span class="small">process + retry/backoff</span></div><div class="arrow">→</div><div class="node db"><b>Job result</b><span class="small">succeeded / retrying / failed</span></div></div>
+        <p>Enqueue writes the job row in the caller’s SQL transaction. Dispatch only occurs after commit, so jobs are not launched for rolled-back business changes. The worker also sweeps eligible queued rows to recover jobs when dispatch is lost. Failed jobs retry with backoff up to the configured attempt limit.</p>
+        <table><thead><tr><th>Job family</th><th>What it does</th><th>Trigger / schedule</th></tr></thead><tbody>
+          <tr><td>Map processing</td><td>Parse GeoJSON/KML into geometry drafts; mark scanned PDF/image for manual tracing.</td><td>Upload or reprocess request</td></tr>
+          <tr><td>Nearby features</td><td>Fetch map-provider features and refresh stored nearby features.</td><td>User/API refresh request</td></tr>
+          <tr><td>Email delivery</td><td>Send queued invitation or notification through configured channel (Brevo for email).</td><td>Notification service enqueue</td></tr>
+          <tr><td>Document expiry</td><td>Notify uploaders/reviewers/assignees about expired or soon-to-expire documents.</td><td>Every 6 hours</td></tr>
+          <tr><td>Acquisition overdue</td><td>Refresh payment milestone status and notify deal assignees/creator.</td><td>Hourly</td></tr>
+          <tr><td>Sales billing reminders</td><td>Notify tenant admin and branch billing staff; mark demand notes overdue with audit.</td><td>Hourly</td></tr>
+          <tr><td>Reservation expiry</td><td>Expire time-limited reservations.</td><td>Every 60 seconds</td></tr>
+        </tbody></table>
+        <div class="routebox"><b>Shared notification API</b>
+GET /api/v1/notifications · POST /notifications/{id}/read · POST /notifications/read-all
+POST /api/v1/devices · DELETE /api/v1/devices/{token}
+Delivery channels: in-app records + optional email/push. Deduplication keys prevent repeated scheduled notices.</div>
+      </section>
+
+      <section class="flow" id="mobile">
+        <span class="tag">Field client</span><h2>15. Mobile authentication and offline synchronization</h2>
+        <div class="diagram"><div class="node user"><b>Expo app</b><span class="small">OIDC authorization code + PKCE</span></div><div class="arrow">→</div><div class="node api"><b>OIDC provider</b><span class="small">native app client</span></div><div class="arrow">→</div><div class="node user"><b>SecureStore</b><span class="small">access / refresh tokens</span></div><div class="arrow">→</div><div class="node api"><b>API bearer client</b><span class="small">Authorization: Bearer</span></div><div class="arrow">→</div><div class="node db"><b>Tenant-scoped API</b><span class="small">same domain services</span></div></div>
+        <div class="diagram"><div class="node user"><b>Offline action</b><span class="small">stable client_ref</span></div><div class="arrow">→</div><div class="node db"><b>Device cache + outbox</b><span class="small">AsyncStorage, partitioned by user/tenant</span></div><div class="arrow">→</div><div class="node api"><b>POST /sync/push</b><span class="small">idempotent op replay</span></div><div class="arrow">→</div><div class="node db"><b>Server records</b><span class="small">savepoint per operation</span></div><div class="arrow">↔</div><div class="node api"><b>GET /sync/pull</b><span class="small">changed assigned data since timestamp</span></div></div>
+        <p>Mobile caches assigned properties, visits, and tasks. It queues supported visit/task writes with stable client references and replays them when online. Each pushed operation is isolated in a savepoint: one invalid item can return an error while other operations apply. Sync pull is restricted to the current tenant and records visible/assigned to the user.</p>
+        <div class="routebox"><b>Sync endpoints</b>
+POST /api/v1/sync/push  · ops: visit create/check-in/check-out/note; task create/update
+GET  /api/v1/sync/pull?since={timestamp}  · properties, visits, tasks</div>
+      </section>
+
+      <section class="flow" id="security">
+        <span class="tag">Cross-cutting rules</span><h2>16. Permissions, tenant isolation, branches, and audit</h2>
+        <div class="grid2"><div class="mini"><h4>Identity → permissions</h4><p class="muted">OIDC establishes who the user is. Current DB memberships and role-permission mappings establish what they can do. The API builds `RequestContext` for every protected request; client claims or hidden UI buttons are not authorization.</p></div><div class="mini"><h4>Tenant boundary</h4><p class="muted">Tenant-owned queries use `ctx.require_tenant()` and scoped helpers. Tenant ID header selects context but is checked against actual memberships. A supplied tenant ID is never sufficient proof of access.</p></div><div class="mini"><h4>Branch boundary</h4><p class="muted">Branch context narrows rows for sales roles. Tenant admins can select a branch; salespeople/brokers/accounts are constrained to their branch and applicable assignments.</p></div><div class="mini"><h4>Audit as product data</h4><p class="muted">Sensitive mutations and transitions record actor, entity, event, before/after or reason, tenant, and request context where available. Audit route returns authorized tenant/system-level records.</p></div></div>
+        <div class="diagram"><div class="node user"><b>Cookie or bearer</b><span class="small">authenticated identity</span></div><div class="arrow">→</div><div class="node api"><b>RequestContext</b><span class="small">user, tenant, branch,<br>roles, permissions</span></div><div class="arrow">→</div><div class="node api"><b>ctx.require(permission)</b><span class="small">deny if missing</span></div><div class="arrow">→</div><div class="node api"><b>scoped(model, ctx)</b><span class="small">tenant + branch visibility</span></div><div class="arrow">→</div><div class="node db"><b>Database + audit</b><span class="small">permitted operation only</span></div></div>
+        <div class="routebox"><b>Operational and diagnostics routes</b>
+GET /health                 process responds
+GET /ready                  API can query PostgreSQL
+GET /api/v1/audit           permission-scoped audit events
+GET /api/v1/reports/dashboard · /pipeline · /map-layers</div>
+      </section>
+
+      <section class="flow" id="ops">
+        <span class="tag">Runtime</span><h2>17. Deployment and runtime topology</h2>
+        <div class="diagram"><div class="node user"><b>Browser / mobile</b><span class="small">HTTPS</span></div><div class="arrow">→</div><div class="node user"><b>Vite static app</b><span class="small">Vercel or Caddy-served build</span></div><div class="arrow">→</div><div class="node api"><b>Caddy / HTTPS proxy</b><span class="small">public API host routes to API container</span></div><div class="arrow">→</div><div class="node api"><b>API container</b><span class="small">FastAPI / Uvicorn</span></div><div class="arrow">↔</div><div class="node db"><b>Postgres + Redis + object storage</b><span class="small">managed or configured services</span></div></div>
+        <p>In the Azure VM compose profile, Caddy is the public reverse proxy, API/worker/Redis run as containers, and API stays bound to localhost/container network rather than a public Postgres/Redis/API port. Database readiness is distinct from liveness: `/health` is a process check, `/ready` attempts `SELECT 1`.</p>
+        <table><thead><tr><th>Component</th><th>Responsibility</th><th>Typical evidence when debugging</th></tr></thead><tbody><tr><td>Web</td><td>Static UI and client routing</td><td>Browser network tab, deployed Vite env/API URL</td></tr><tr><td>Caddy</td><td>TLS termination / reverse proxy</td><td>Caddy logs, response `Via` header</td></tr><tr><td>API</td><td>Routes, auth, domain logic</td><td>Structured `http_request` lines, request IDs, container logs</td></tr><tr><td>Worker</td><td>Async and scheduled handlers</td><td>Worker logs and `background_jobs` status/error</td></tr><tr><td>Postgres</td><td>Business records and job outbox</td><td>DB connection/readiness, migrations, scoped query</td></tr><tr><td>Redis</td><td>Queue transport when enabled</td><td>Redis health/queue, worker configuration</td></tr><tr><td>Object storage</td><td>Private documents/media/maps</td><td>Storage config, object key metadata, permissions</td></tr></tbody></table>
+      </section>
+
+      <section class="flow" id="routing">
+        <span class="tag">Quick reference</span><h2>18. Frontend area → API router → main records</h2>
+        <table><thead><tr><th>Product area</th><th>Web route / screen</th><th>API router prefix or route family</th><th>Representative records</th></tr></thead><tbody>
+          <tr><td>Sign-in / identity</td><td>Sign-in card, workspace chooser</td><td><code>/auth/*</code>, <code>/api/v1/me</code>, identity routes</td><td>users, web_sessions, login_attempts</td></tr>
+          <tr><td>Platform / tenant admin</td><td><code>/admin</code></td><td>identity <code>/admin/*</code>, <code>/tenant/*</code></td><td>tenants, memberships, roles, invitations</td></tr>
+          <tr><td>Dashboard / reports</td><td><code>/</code></td><td><code>/reports/*</code></td><td>aggregated tenant KPIs and pipeline</td></tr>
+          <tr><td>Owners</td><td><code>/owners</code></td><td><code>/owners/*</code></td><td>owners, contacts</td></tr>
+          <tr><td>Properties / map</td><td><code>/properties</code>, <code>/properties/:id</code>, <code>/map</code></td><td><code>/properties/*</code>, maps, geography</td><td>properties, property_owners, geometries, nearby features</td></tr>
+          <tr><td>Deals</td><td><code>/deals</code>, <code>/deals/:id</code></td><td><code>/deals/*</code>, reports/control-center</td><td>deals, stages, checklist, diligence, negotiations, agreements</td></tr>
+          <tr><td>Documents</td><td>Deal/property document panels</td><td><code>/documents/*</code>, document classes/rules</td><td>documents, versions, reviews, grants + private object</td></tr>
+          <tr><td>Tasks / visits</td><td><code>/tasks</code>, <code>/site-visits</code></td><td><code>/tasks/*</code>, <code>/site-visits/*</code></td><td>tasks, visits, attendees, notes, media</td></tr>
+          <tr><td>Inventory</td><td><code>/inventory</code>, <code>/inventory/:id</code></td><td><code>/inventory/*</code></td><td>site_records, revisions</td></tr>
+          <tr><td>Acquisition finance</td><td>Deal finance tab</td><td>deal payment milestone/payment routes</td><td>payment_milestones, payments</td></tr>
+          <tr><td>Project sales</td><td><code>/sales</code></td><td><code>/sales/*</code></td><td>projects, units, leads, reservations, bookings, demand notes, receipts</td></tr>
+          <tr><td>Notifications</td><td><code>/notifications</code> / top bar</td><td><code>/notifications</code>, <code>/devices</code></td><td>notifications, device push tokens</td></tr>
+          <tr><td>Field app / offline</td><td>Expo tabs: properties, visits, tasks</td><td><code>/sync/pull</code>, <code>/sync/push</code> + normal APIs</td><td>cached assigned records + queued operations</td></tr>
+        </tbody></table>
+        <div class="routebox"><b>Router mounting</b>
+apps/api/app/main.py mounts routers beneath /api/v1:
+identity · audit · branches · geography · owners · properties · workflows · deals · tasks · documents · maps · payments · site_visits · inventory · scoring · reporting · sales · notifications · sync
+Authentication routes /auth/login, /auth/callback, /auth/logout are mounted at the API root, outside /api/v1.</div>
+      </section>
+
+      <section class="flow" id="limits">
+        <span class="tag amber">Current boundaries</span><h2>19. What the flows do not imply</h2>
+        <ul><li>Admin screens do not bypass API permissions; visible controls are not security checks.</li><li>Being a system administrator does not automatically select a tenant or create tenant-owned CRM records; choose a tenant context first.</li><li>Verified email in the identity provider is synchronized on sign-in/callback claims; membership and role are separate DB records.</li><li>Map uploads of scans do not automatically derive geometry: manual tracing/georeferencing is expected for PDF/image inputs.</li><li>Inventory changes, geometry activation, payment receipts, reservations, and document reviews include explicit review/approval steps as applicable.</li><li>Mobile offline sync only supports the operation types implemented in `/sync`; it is not a general replication engine for every CRM object.</li><li>Broker self-service portal, OCR, e-signature, external payment provider, accounting integration, and automatic bank reconciliation are outside the current implemented flows.</li></ul>
+        <p class="smallprint">Primary code landmarks: <code>apps/api/app/main.py</code>, <code>apps/api/app/core/deps.py</code>, <code>apps/api/app/core/tenancy.py</code>, <code>apps/api/app/modules/*/router.py</code> and <code>service.py</code>, <code>packages/api-client/src</code>, <code>apps/web/src/App.tsx</code>, <code>apps/mobile/src/lib/offline.ts</code>, <code>apps/worker/landcrm_worker/main.py</code>, plus repository <code>README.md</code> and <code>AGENTS.md</code>.</p>
+      </section>
+      <footer>LandForge CRM · End-to-end DFD and routing guide · Generated from the repository implementation</footer>
+    </main>
+  </div>
+</div>
+</body>
+</html>
