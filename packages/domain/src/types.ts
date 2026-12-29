@@ -958,3 +958,478 @@ export type ChatWsEvent =
   | { type: "read.ack"; room_id: UUID; user_id: UUID; read_at: ISODateTime }
   | { type: "presence"; user_id: UUID; is_online: boolean }
   | { type: "room.created"; room_id: UUID };
+
+export interface SalesProject {
+  id: string; tenant_id: string; branch_id: string | null; code: string; name: string; source_deal_id: string | null; property_id: string | null;
+  rera_number: string | null; project_type: string; status: string; address: string | null;
+}
+export interface SalesUnit {
+  id: string; project_id: string; branch_id: string | null; unit_number: string; unit_type: string; area_sqft: string; base_price: string;
+  plc_charges: string; status: string; lock_version: number;
+}
+export interface SalesBroker {
+  id: string; branch_id: string | null; user_id: string | null; name: string; email: string | null; phone: string | null; rera_number: string | null;
+  commission_percent: string; referral_code: string; is_active: boolean;
+}
+export interface SalesCommission {
+  id: string; broker_id: string; broker_name: string | null; booking_id: string; unit_id: string; unit_number: string | null; project_name: string | null;
+  lead_id: string; lead_name: string | null; base_amount: string; commission_percent: string; commission_amount: string;
+  status: string; payout_reference: string | null; approved_at: string | null; paid_at: string | null; created_at: string;
+}
+export interface SalesLead {
+  id: string; name: string; email: string | null; phone: string | null; source: string; status: string;
+  broker_id: string | null; assigned_to_id: string | null; project_id: string | null; attribution_expires_at: string | null; notes: string | null;
+}
+export interface SalesLeadActivity {
+  id: string; lead_id: string; activity_type: string; occurred_at: string; outcome: string | null;
+  summary: string; next_follow_up_at: string | null; status_after: string | null;
+  created_by_id: string | null; created_by_name: string | null; created_at: string;
+}
+export interface LeadImportError {
+  row: number; kind: string; reason: string;
+}
+export interface LeadImportResult {
+  filename: string; total_rows: number; created: number; skipped: number; failed: number;
+  errors: LeadImportError[]; errors_truncated: boolean;
+}
+export interface LeadImportJob {
+  id: string; status: string; filename: string | null; created_at: string;
+  started_at: string | null; finished_at: string | null; last_error: string | null;
+  result: LeadImportResult | null;
+}
+export interface SalesReservation {
+  id: string; unit_id: string; lead_id: string; broker_id: string | null; token_amount: string;
+  receipt_reference: string; status: string; expires_at: string;
+}
+export interface SalesBooking {
+  id: string; reservation_id: string; unit_id: string; lead_id: string; status: string; booked_at: string; agreement_reference: string | null;
+}
+export interface SalesMilestone {
+  id: string; project_id: string; unit_id: string | null; lead_id: string | null; key: string; name: string; percentage: string; position: number; trigger: string;
+  due_date: string | null; completed_at: string | null; has_demand_notes: boolean;
+}
+export interface SalesDemandNote {
+  id: string; booking_id: string; milestone_key: string; description: string; principal_amount: string;
+  tax_amount: string; due_at: string; status: string; project_id: string; unit_number: string; buyer_name: string;
+}
+export interface SalesReceipt {
+  id: string; demand_note_id: string; amount: string; paid_at: string; mode: string; reference: string;
+  status: string; reviewed_by_id: string | null; reviewed_at: string | null; review_note: string | null;
+}
+
+export interface Tenant {
+  id: string;
+  name: string;
+  slug: string;
+  country_code: string;
+  default_currency: string;
+  is_active: boolean;
+  settings: Record<string, unknown>;
+}
+
+export interface PlatformTenantAdmin {
+  tenant_id: string;
+  tenant_name: string;
+  membership_id: string | null;
+  invitation_id: string | null;
+  email: string;
+  display_name: string | null;
+  is_active: boolean | null;
+  can_reactivate: boolean;
+  accepted_at: string | null;
+  created_at: string | null;
+}
+
+export interface Feature<P = object> {
+  type: "Feature";
+  geometry: GeoJSONPolygon;
+  properties: P;
+}
+
+export interface FeatureCollection<P = object> {
+  type: "FeatureCollection";
+  features: Feature<P>[];
+}
+
+export interface ParcelFeatureProps {
+  property_id: string;
+  code: string;
+  name: string;
+  status: string;
+  color: string;
+  area_sqm: string | null;
+  derived: true;
+}
+
+export interface SyncOp {
+  op: "site_visit.create" | "site_visit.check_in" | "site_visit.check_out" | "site_visit.note" | "task.create" | "task.update";
+  client_ref: string;
+  visit_id?: string;
+  visit_client_ref?: string;
+  task_id?: string;
+  payload: Record<string, unknown>;
+}
+
+export interface SyncResult {
+  client_ref: string;
+  status: "applied" | "error";
+  id: string | null;
+  error: string | null;
+}
+
+export interface SyncPull {
+  server_time: string;
+  site_visits: SiteVisit[];
+  tasks: Task[];
+  properties: { id: string; code: string; name: string; status: string; latitude: string | null; longitude: string | null; survey_number: string | null; address: string | null; updated_at: string }[];
+}
+
+export interface ControlCenter {
+  deal: { id: string; code: string; title: string; status: string; priority: string; is_active: boolean; started_at: string; active_override_reason: string | null };
+  property: {
+    id: string; code: string; name: string; land_type: string; status: string; survey_number: string | null; khasra_number: string | null;
+    location: Record<string, string | undefined>; area: { value: string | null; unit: string | null; sqm_derived: string | null };
+    latitude: string | null; longitude: string | null; road_access: string; title_status: string; land_use: string | null;
+    geometry: { id: string; version: number; area_sqm: string | null; perimeter_m: string | null; derived: true; reviewed_at: string | null } | null;
+  };
+  stage: {
+    current: { key: string; name: string; category: string; color: string | null } | null;
+    days_in_stage: number | null; sla_days: number | null; is_overdue: boolean;
+    progress: { total_stages: number; completed_stages: number; bypassed_stages: number; percent: number; current_position: number | null };
+    stages: { key: string; name: string; status: string; color: string | null }[];
+  };
+  owners: {
+    summary: OwnershipSummary;
+    items: { owner_id: string; name: string; share_percent: string | null; ownership_type: string; ownership_verification: string; identity_verification: string; readiness: string }[];
+  };
+  documents: DocumentCompleteness | null;
+  due_diligence: Record<string, DDSummary>;
+  financials: FinancialSummary | null;
+  next_action: { action: string | null; due_date: string | null; assignee: { id: string; name: string | null } | null; is_overdue: boolean };
+  open_tasks: { id: string; title: string; priority: string; status: string; due_date: string | null; assignee_id: string | null }[];
+  upcoming_visits: { id: string; title: string; scheduled_start: string; status: string }[];
+  score: { total: number; coverage: number; computed_at: string; breakdown: DealScore["breakdown"] } | null;
+}
+
+export interface Pipeline {
+  activation_id: string | null;
+  template_version_id?: string;
+  stages: {
+    key: string; name: string; color: string | null; category: string; sla_days: number | null; count: number; value: string;
+    deals: { deal_id: string; code: string; title: string; priority: string; property_id: string; property_name: string; amount: string | null; currency: string; days_in_stage: number | null; is_stuck: boolean; next_action: string | null; next_action_due: string | null }[];
+  }[];
+  totals: { deals?: number; value?: string };
+}
+
+export interface Dashboard {
+  branch_breakdown: { branch_id: string | null; branch_name: string; active_deals: number; pipeline_value: string | null; properties: number }[] | null;
+  deals: { by_status: Record<string, number>; active: number; pipeline_value: string; won_this_month: number; by_stage: { stage: string; color: string | null; count: number }[] };
+  properties: { total: number };
+  payments: { due_next_30_days: number; due_next_30_days_amount: string; overdue_milestones: number };
+  tasks: { overdue: number; mine_open: number };
+  documents: { pending_review: number; expiring_30_days: number; expired: number };
+  geometry: { awaiting_review: number };
+  inventory: { approved: number; pending_approval: number };
+  site_visits: { upcoming_7_days: number };
+}
+
+export interface PriorityQueueItem {
+  id: string;
+  kind: string;
+  title: string;
+  subtitle: string;
+  urgency: "critical" | "high" | "normal";
+  badge: string;
+  assignee?: string | null;
+  link: string;
+  due_at: string | null;
+  score: number;
+}
+
+export interface PriorityQueue {
+  items: PriorityQueueItem[];
+  counts: { total: number; critical: number; high: number };
+}
+
+export interface BranchCreate {
+  code: string;
+  name: string;
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+}
+
+export interface BranchUpdate {
+  name?: string;
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  is_active?: boolean;
+}
+
+export interface OwnerContactCreate {
+  kind?: string;
+  value?: string;
+  label?: string | null;
+  is_primary?: boolean;
+}
+
+export interface OwnerCreate {
+  full_name?: string;
+  local_name?: string | null;
+  owner_type?: string;
+  notes?: string | null;
+  contacts?: OwnerContactCreate[];
+  [key: string]: unknown;
+}
+
+export type OwnerUpdate = Partial<OwnerCreate>;
+
+export interface PropertyCreate {
+  name?: string;
+  land_type?: string;
+  status?: string;
+  survey_number?: string | null;
+  khasra_number?: string | null;
+  khata_number?: string | null;
+  address?: string | null;
+  area_value?: Money | null;
+  area_unit?: string | null;
+  latitude?: string | null;
+  longitude?: string | null;
+  state_id?: UUID | null;
+  district_id?: UUID | null;
+  tehsil_id?: UUID | null;
+  village_id?: UUID | null;
+  [key: string]: unknown;
+}
+
+export type PropertyUpdate = Partial<PropertyCreate>;
+
+export interface PropertyOwnerCreate {
+  owner_id: UUID;
+  ownership_type?: string;
+  share_percent?: string | null;
+  valid_from?: string | null;
+  supersedes_id?: UUID | null;
+  record_reference?: string;
+  notes?: string | null;
+}
+
+export interface DealCreate {
+  property_id: UUID;
+  title?: string;
+  priority?: string;
+  asking_price?: Money | null;
+  expected_price?: Money | null;
+  negotiated_price?: Money | null;
+  currency?: string;
+  activation_id?: UUID | null;
+  override_active_deal?: boolean;
+  override_reason?: string | null;
+  [key: string]: unknown;
+}
+
+export type DealUpdate = Partial<DealCreate> & {
+  next_action?: string | null;
+  next_action_due?: string | null;
+  next_action_assignee_id?: UUID | null;
+};
+
+export interface ChecklistUpdate {
+  status?: string;
+  note?: string | null;
+  document_id?: UUID | null;
+}
+
+export interface DueDiligenceCreate {
+  category: string;
+  title: string;
+  description?: string | null;
+  priority?: string;
+  due_date?: string | null;
+  assignee_id?: UUID | null;
+  [key: string]: unknown;
+}
+
+export interface DueDiligenceUpdate {
+  status?: string;
+  note?: string | null;
+  document_ids?: UUID[];
+  assignee_id?: UUID | null;
+  due_date?: string | null;
+}
+
+export interface NegotiationCreate {
+  kind: string;
+  party?: string;
+  amount?: Money | null;
+  terms?: string;
+  note?: string | null;
+  occurred_at?: string | null;
+}
+
+export interface AgreementCreate {
+  kind: string;
+  title?: string;
+  status?: string;
+  reference_number?: string | null;
+  amount?: Money | null;
+  signed_on?: string | null;
+  registered_on?: string | null;
+  valid_until?: string | null;
+  document_id?: UUID | null;
+  notes?: string | null;
+  [key: string]: unknown;
+}
+
+export type AgreementUpdate = Partial<AgreementCreate> & { status?: string };
+
+export interface PaymentMilestoneCreate {
+  kind: string;
+  label: string;
+  planned_amount: Money;
+  due_date?: string | null;
+  position?: number;
+  payee_owner_id?: UUID | null;
+  notes?: string | null;
+}
+
+export interface PaymentMilestoneUpdate {
+  label?: string;
+  planned_amount?: Money;
+  due_date?: string | null;
+  position?: number;
+  notes?: string | null;
+  reason: string;
+}
+
+export interface PaymentCreate {
+  milestone_id?: UUID | null;
+  amount: Money;
+  paid_on: string;
+  mode: string;
+  reference?: string | null;
+  payee_owner_id?: UUID | null;
+  receipt_document_id?: UUID | null;
+  notes?: string | null;
+}
+
+export interface TaskCreate {
+  title?: string;
+  description?: string | null;
+  priority?: string;
+  due_date?: string | null;
+  assignee_id?: UUID | null;
+  property_id?: UUID | null;
+  deal_id?: UUID | null;
+  deal_stage_id?: UUID | null;
+  site_visit_id?: UUID | null;
+  client_ref?: string | null;
+}
+
+export interface TaskUpdate {
+  title?: string;
+  description?: string | null;
+  status?: string;
+  priority?: string;
+  due_date?: string | null;
+  assignee_id?: UUID | null;
+}
+
+export interface SiteVisitCreate {
+  title: string;
+  property_id?: UUID | null;
+  deal_id?: UUID | null;
+  scheduled_start: string;
+  scheduled_end?: string | null;
+  notes?: string | null;
+  client_ref?: string | null;
+  [key: string]: unknown;
+}
+
+export type SiteVisitUpdate = Partial<SiteVisitCreate>;
+
+export interface SalesProjectCreate {
+  code: string;
+  name: string;
+  project_type?: string;
+  rera_number?: string | null;
+  address?: string | null;
+  [key: string]: unknown;
+}
+
+export interface SalesProjectFromDeal {
+  code: string;
+  name: string;
+  project_type?: string;
+  rera_number?: string | null;
+  address?: string | null;
+}
+
+export interface SalesUnitCreate {
+  unit_number: string;
+  unit_type: string;
+  area_sqft: string;
+  base_price: Money;
+  plc_charges?: Money;
+}
+
+export interface SalesBrokerCreate {
+  name: string;
+  email?: string | null;
+  phone?: string | null;
+  rera_number?: string | null;
+  commission_percent?: string;
+  referral_code?: string;
+}
+
+export interface SalesLeadCreate {
+  name: string;
+  email?: string | null;
+  phone?: string | null;
+  source?: string;
+  broker_id?: UUID | null;
+  project_id?: UUID | null;
+  assigned_to_id?: UUID | null;
+  notes?: string | null;
+}
+
+export type SalesLeadUpdate = Partial<SalesLeadCreate> & { status?: string };
+
+export interface SalesLeadActivityCreate {
+  activity_type: string;
+  summary: string;
+  occurred_at?: string;
+  outcome?: string | null;
+  next_follow_up_at?: string | null;
+  status?: string | null;
+  status_after?: string | null;
+}
+
+export interface SalesReservationCreate {
+  lead_id: UUID;
+  token_amount: Money;
+  receipt_reference: string;
+  broker_id?: UUID | null;
+}
+
+export interface SalesMilestoneCreate {
+  key?: string;
+  name: string;
+  percentage: string;
+  position: number;
+  trigger: string;
+  due_date?: string | null;
+  unit_id?: UUID | null;
+  lead_id?: UUID | null;
+}
+
+export type SalesMilestoneUpdate = Partial<SalesMilestoneCreate>;
+
+export interface SalesReceiptCreate {
+  amount: Money;
+  paid_at?: string;
+  mode: string;
+  reference: string;
+}

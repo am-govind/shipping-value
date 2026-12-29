@@ -1,50 +1,111 @@
 import type {
   Agreement,
+  AgreementCreate,
+  AgreementUpdate,
   AuditEvent,
   Branch,
+  BranchCreate,
+  BranchUpdate,
   ChatDirectoryUser,
   ChatMessage,
   ChatRoom,
+  ChecklistUpdate,
+  ControlCenter,
   CrmDocument,
   DDSummary,
+  Dashboard,
   Deal,
+  DealCreate,
   DealListItem,
   DealScore,
   DealStage,
+  DealUpdate,
   DocumentClass,
   DocumentCompleteness,
+  DueDiligenceCreate,
   DueDiligenceItem,
+  DueDiligenceUpdate,
+  Feature,
+  FeatureCollection,
   FinancialSummary,
   InventoryAssignment,
   GeoJSONPolygon,
   GeoUnit,
   GeometryVersion,
+  LeadImportError,
+  LeadImportJob,
+  LeadImportResult,
   MapPin,
   MapUpload,
   MatchCandidate,
   Me,
   NearbyFeature,
+  NegotiationCreate,
   NegotiationEntry,
   Notification,
   OrganizationChart,
   Owner,
+  OwnerContactCreate,
+  OwnerCreate,
+  OwnerUpdate,
   OwnershipSnapshot,
   OwnershipSummary,
   Page,
+  ParcelFeatureProps,
   Payment,
+  PaymentCreate,
   PaymentMilestone,
+  PaymentMilestoneCreate,
+  PaymentMilestoneUpdate,
+  Pipeline,
+  PlatformTenantAdmin,
+  PriorityQueue,
+  PriorityQueueItem,
   Property,
+  PropertyCreate,
   PropertyOwner,
+  PropertyOwnerCreate,
+  PropertyUpdate,
+  SalesBooking,
+  SalesBroker,
+  SalesBrokerCreate,
+  SalesCommission,
+  SalesDemandNote,
+  SalesLead,
+  SalesLeadActivity,
+  SalesLeadActivityCreate,
+  SalesLeadCreate,
+  SalesLeadUpdate,
+  SalesMilestone,
+  SalesMilestoneCreate,
+  SalesMilestoneUpdate,
+  SalesProject,
+  SalesProjectCreate,
+  SalesProjectFromDeal,
+  SalesReceipt,
+  SalesReceiptCreate,
+  SalesReservation,
+  SalesReservationCreate,
+  SalesUnit,
+  SalesUnitCreate,
   SiteData,
   SiteDetail,
   SiteRecord,
   SiteRevision,
   SiteVisit,
+  SiteVisitCreate,
   SiteVisitDetail,
   SiteVisitMedia,
   SiteVisitNote,
+  SiteVisitUpdate,
   StageTransition,
+  SyncOp,
+  SyncPull,
+  SyncResult,
   Task,
+  TaskCreate,
+  TaskUpdate,
+  Tenant,
   UserSummary,
   WorkflowActivation,
   WorkflowTemplate,
@@ -75,8 +136,8 @@ export function createApiClient(opts: ClientOptions) {
     organizationChart: () => http.get<OrganizationChart>(v("/organization-chart")),
     branches: {
       list: () => http.get<Branch[]>(v("/branches")),
-      create: (body: Body) => http.post<Branch>(v("/branches"), body),
-      update: (id: string, body: Body) => http.patch<Branch>(v(`/branches/${id}`), body),
+      create: (body: BranchCreate) => http.post<Branch>(v("/branches"), body),
+      update: (id: string, body: BranchUpdate) => http.patch<Branch>(v(`/branches/${id}`), body),
       assignProperties: (id: string, property_ids: string[]) => http.post<{ updated: number }>(v(`/branches/${id}/properties`), { property_ids }),
       salespeople: (id: string) => http.get<{ membership_id: string; id: string; email: string | null; display_name: string | null }[]>(v(`/branches/${id}/salespeople`)),
       assignments: (branchId: string, userId: string) => http.get<InventoryAssignment[]>(v(`/branches/${branchId}/salespeople/${userId}/assignments`)),
@@ -126,22 +187,22 @@ export function createApiClient(opts: ClientOptions) {
     owners: {
       list: (q?: Query) => http.get<Page<Owner>>(v("/owners"), q),
       get: (id: string) => http.get<Owner>(v(`/owners/${id}`)),
-      create: (body: Body) => http.post<Owner>(v("/owners"), body),
-      update: (id: string, body: Body) => http.patch<Owner>(v(`/owners/${id}`), body),
+      create: (body: OwnerCreate) => http.post<Owner>(v("/owners"), body),
+      update: (id: string, body: OwnerUpdate) => http.patch<Owner>(v(`/owners/${id}`), body),
       verify: (id: string, status: string, note?: string) => http.post<Owner>(v(`/owners/${id}/verification`), { status, note }),
-      addContact: (id: string, body: Body) => http.post(v(`/owners/${id}/contacts`), body),
+      addContact: (id: string, body: OwnerContactCreate) => http.post(v(`/owners/${id}/contacts`), body),
       removeContact: (id: string, contactId: string) => http.del(v(`/owners/${id}/contacts/${contactId}`)),
     },
 
     properties: {
       list: (q?: Query) => http.get<Page<Property>>(v("/properties"), q),
       get: (id: string) => http.get<Property>(v(`/properties/${id}`)),
-      create: (body: Body) => http.post<Property>(v("/properties"), body),
-      update: (id: string, body: Body) => http.patch<Property>(v(`/properties/${id}`), body),
+      create: (body: PropertyCreate) => http.post<Property>(v("/properties"), body),
+      update: (id: string, body: PropertyUpdate) => http.patch<Property>(v(`/properties/${id}`), body),
       mapPins: (q?: Query) => http.get<MapPin[]>(v("/properties/map-pins"), q),
       owners: (id: string, includeHistory = false) => http.get<PropertyOwner[]>(v(`/properties/${id}/owners`), { include_history: includeHistory }),
       ownershipSummary: (id: string) => http.get<OwnershipSummary>(v(`/properties/${id}/ownership-summary`)),
-      addOwner: (id: string, body: Body) => http.post<PropertyOwner>(v(`/properties/${id}/owners`), body),
+      addOwner: (id: string, body: PropertyOwnerCreate) => http.post<PropertyOwner>(v(`/properties/${id}/owners`), body),
       endOwner: (id: string, poId: string, reason: string, valid_to?: string) => http.post(v(`/properties/${id}/owners/${poId}/end`), { reason, valid_to }),
       verifyOwner: (id: string, poId: string, status: string, note?: string) => http.post(v(`/properties/${id}/owners/${poId}/verification`), { status, note }),
       assignments: (id: string) => http.get<{ id: string; user_id: string; role: string }[]>(v(`/properties/${id}/assignments`)),
@@ -172,15 +233,15 @@ export function createApiClient(opts: ClientOptions) {
     deals: {
       list: (q?: Query) => http.get<Page<DealListItem>>(v("/deals"), q),
       get: (id: string) => http.get<Deal>(v(`/deals/${id}`)),
-      create: (body: Body) => http.post<Deal>(v("/deals"), body),
-      update: (id: string, body: Body) => http.patch<Deal>(v(`/deals/${id}`), body),
+      create: (body: DealCreate) => http.post<Deal>(v("/deals"), body),
+      update: (id: string, body: DealUpdate) => http.patch<Deal>(v(`/deals/${id}`), body),
       stages: (id: string) => http.get<DealStage[]>(v(`/deals/${id}/stages`)),
       transition: (id: string, body: { target_stage_key: string; reason?: string; bypass_incomplete_checklist?: boolean }) =>
         http.post<Deal>(v(`/deals/${id}/transitions`), body),
       transitions: (id: string) => http.get<StageTransition[]>(v(`/deals/${id}/transitions`)),
       close: (id: string, outcome: string, reason: string) => http.post<Deal>(v(`/deals/${id}/close`), { outcome, reason }),
       reopen: (id: string, reason: string, override_active_deal = false) => http.post<Deal>(v(`/deals/${id}/reopen`), { reason, override_active_deal }),
-      updateChecklist: (id: string, itemId: string, body: Body) => http.patch<DealStage[]>(v(`/deals/${id}/checklist/${itemId}`), body),
+      updateChecklist: (id: string, itemId: string, body: ChecklistUpdate) => http.patch<DealStage[]>(v(`/deals/${id}/checklist/${itemId}`), body),
       bypassChecklist: (id: string, itemId: string, reason: string) => http.post<DealStage[]>(v(`/deals/${id}/checklist/${itemId}/bypass`), { reason }),
       assignments: (id: string) => http.get<{ id: string; user_id: string; role: string }[]>(v(`/deals/${id}/assignments`)),
       assign: (id: string, user_id: string, role = "member") => http.post(v(`/deals/${id}/assignments`), { user_id, role }),
@@ -189,32 +250,32 @@ export function createApiClient(opts: ClientOptions) {
       confirmOwnership: (id: string, note?: string) => http.post<OwnershipSnapshot>(v(`/deals/${id}/ownership-snapshots`), { note }),
       dueDiligence: (id: string) => http.get<DueDiligenceItem[]>(v(`/deals/${id}/due-diligence`)),
       dueDiligenceSummary: (id: string) => http.get<DDSummary[]>(v(`/deals/${id}/due-diligence/summary`)),
-      createDD: (id: string, body: Body) => http.post<DueDiligenceItem>(v(`/deals/${id}/due-diligence`), body),
-      updateDD: (id: string, itemId: string, body: Body) => http.patch<DueDiligenceItem>(v(`/deals/${id}/due-diligence/${itemId}`), body),
+      createDD: (id: string, body: DueDiligenceCreate) => http.post<DueDiligenceItem>(v(`/deals/${id}/due-diligence`), body),
+      updateDD: (id: string, itemId: string, body: DueDiligenceUpdate) => http.patch<DueDiligenceItem>(v(`/deals/${id}/due-diligence/${itemId}`), body),
       negotiations: (id: string) => http.get<NegotiationEntry[]>(v(`/deals/${id}/negotiations`)),
-      addNegotiation: (id: string, body: Body) => http.post<NegotiationEntry>(v(`/deals/${id}/negotiations`), body),
+      addNegotiation: (id: string, body: NegotiationCreate) => http.post<NegotiationEntry>(v(`/deals/${id}/negotiations`), body),
       agreements: (id: string) => http.get<Agreement[]>(v(`/deals/${id}/agreements`)),
-      createAgreement: (id: string, body: Body) => http.post<Agreement>(v(`/deals/${id}/agreements`), body),
-      updateAgreement: (id: string, agreementId: string, body: Body) => http.patch<Agreement>(v(`/deals/${id}/agreements/${agreementId}`), body),
+      createAgreement: (id: string, body: AgreementCreate) => http.post<Agreement>(v(`/deals/${id}/agreements`), body),
+      updateAgreement: (id: string, agreementId: string, body: AgreementUpdate) => http.patch<Agreement>(v(`/deals/${id}/agreements/${agreementId}`), body),
       audit: (id: string) => http.get<{ id: string; action: string; actor_id: string | null; changes: Record<string, unknown>; metadata: Record<string, unknown>; occurred_at: string }[]>(v(`/deals/${id}/audit`)),
       score: (id: string) => http.get<DealScore | null>(v(`/deals/${id}/score`)),
       computeScore: (id: string) => http.post<DealScore>(v(`/deals/${id}/score`)),
       financials: (id: string) => http.get<FinancialSummary>(v(`/deals/${id}/financials`)),
       milestones: (id: string) => http.get<PaymentMilestone[]>(v(`/deals/${id}/payment-milestones`)),
-      createMilestone: (id: string, body: Body) => http.post<PaymentMilestone>(v(`/deals/${id}/payment-milestones`), body),
-      updateMilestone: (id: string, mId: string, body: Body) => http.patch<PaymentMilestone>(v(`/deals/${id}/payment-milestones/${mId}`), body),
+      createMilestone: (id: string, body: PaymentMilestoneCreate) => http.post<PaymentMilestone>(v(`/deals/${id}/payment-milestones`), body),
+      updateMilestone: (id: string, mId: string, body: PaymentMilestoneUpdate) => http.patch<PaymentMilestone>(v(`/deals/${id}/payment-milestones/${mId}`), body),
       decideMilestone: (id: string, mId: string, decision: string, note?: string) => http.post<PaymentMilestone>(v(`/deals/${id}/payment-milestones/${mId}/decision`), { decision, note }),
       cancelMilestone: (id: string, mId: string, reason: string) => http.post<PaymentMilestone>(v(`/deals/${id}/payment-milestones/${mId}/cancel`), { reason }),
       payments: (id: string) => http.get<Payment[]>(v(`/deals/${id}/payments`)),
-      recordPayment: (id: string, body: Body) => http.post<Payment>(v(`/deals/${id}/payments`), body),
+      recordPayment: (id: string, body: PaymentCreate) => http.post<Payment>(v(`/deals/${id}/payments`), body),
       decidePayment: (id: string, pId: string, decision: string, note?: string) => http.post<Payment>(v(`/deals/${id}/payments/${pId}/decision`), { decision, note }),
       reversePayment: (id: string, pId: string, reason: string) => http.post<Payment>(v(`/deals/${id}/payments/${pId}/reverse`), { reason }),
     },
 
     tasks: {
       list: (q?: Query) => http.get<Page<Task>>(v("/tasks"), q),
-      create: (body: Body) => http.post<Task>(v("/tasks"), body),
-      update: (id: string, body: Body) => http.patch<Task>(v(`/tasks/${id}`), body),
+      create: (body: TaskCreate) => http.post<Task>(v("/tasks"), body),
+      update: (id: string, body: TaskUpdate) => http.patch<Task>(v(`/tasks/${id}`), body),
     },
 
     documents: {
@@ -250,20 +311,36 @@ export function createApiClient(opts: ClientOptions) {
       reject: (id: string, note: string) => http.post<GeometryVersion>(v(`/geometries/${id}/reject`), { note }),
       nearby: (propertyId: string) => http.get<NearbyFeature[]>(v(`/properties/${propertyId}/nearby`)),
       refreshNearby: (propertyId: string) => http.post(v(`/properties/${propertyId}/nearby/refresh`)),
-      geocode: (q: string) => http.get<{ label: string; latitude: number; longitude: number; source: string }[]>(v("/geocode"), { q }),
+      geocode: async (q: string, limit = 6): Promise<{ label: string; latitude: number; longitude: number; source: string }[]> => {
+        try {
+          const hits = await http.get<{ label: string; latitude: number; longitude: number; source: string }[]>(v("/geocode"), { q, limit });
+          if (hits.length > 0) return hits.slice(0, limit);
+        } catch {
+          // Fall through to Nominatim when backend geocode is unavailable
+        }
+        const data = await http.fetchJson<{ display_name: string; lat: string; lon: string }[]>(
+          `https://nominatim.openstreetmap.org/search?format=json&limit=${limit}&q=${encodeURIComponent(q)}`,
+        );
+        return data.map((d) => ({
+          label: d.display_name,
+          latitude: Number(d.lat),
+          longitude: Number(d.lon),
+          source: "nominatim",
+        }));
+      },
     },
 
     siteVisits: {
       list: (q?: Query) => http.get<Page<SiteVisit>>(v("/site-visits"), q),
       get: (id: string) => http.get<SiteVisitDetail>(v(`/site-visits/${id}`)),
-      create: (body: Body) => http.post<SiteVisitDetail>(v("/site-visits"), body),
-      update: (id: string, body: Body) => http.patch<SiteVisitDetail>(v(`/site-visits/${id}`), body),
+      create: (body: SiteVisitCreate) => http.post<SiteVisitDetail>(v("/site-visits"), body),
+      update: (id: string, body: SiteVisitUpdate) => http.patch<SiteVisitDetail>(v(`/site-visits/${id}`), body),
       checkIn: (id: string, body: Body) => http.post<SiteVisitDetail>(v(`/site-visits/${id}/check-in`), body),
       checkOut: (id: string, body: Body) => http.post<SiteVisitDetail>(v(`/site-visits/${id}/check-out`), body),
       addNote: (id: string, body: Body) => http.post<SiteVisitNote>(v(`/site-visits/${id}/notes`), body),
       uploadMedia: (id: string, form: FormData) => http.upload<SiteVisitMedia>(v(`/site-visits/${id}/media`), form),
       mediaUrl: (id: string, mediaId: string) => http.downloadUrl(v(`/site-visits/${id}/media/${mediaId}/file`)),
-      followUp: (id: string, body: Body) => http.post<Task>(v(`/site-visits/${id}/follow-up-tasks`), body),
+      followUp: (id: string, body: TaskCreate) => http.post<Task>(v(`/site-visits/${id}/follow-up-tasks`), body),
     },
 
     inventory: {
@@ -283,37 +360,37 @@ export function createApiClient(opts: ClientOptions) {
 
     sales: {
       projects: () => http.get<SalesProject[]>(v("/sales/projects")),
-      createProject: (body: Body) => http.post<SalesProject>(v("/sales/projects"), body),
-      convertDeal: (dealId: string, body: Body) => http.post<SalesProject>(v(`/sales/projects/from-deals/${dealId}`), body),
+      createProject: (body: SalesProjectCreate) => http.post<SalesProject>(v("/sales/projects"), body),
+      convertDeal: (dealId: string, body: SalesProjectFromDeal) => http.post<SalesProject>(v(`/sales/projects/from-deals/${dealId}`), body),
       units: (projectId: string) => http.get<SalesUnit[]>(v(`/sales/projects/${projectId}/units`)),
-      createUnit: (projectId: string, body: Body) => http.post<SalesUnit>(v(`/sales/projects/${projectId}/units`), body),
+      createUnit: (projectId: string, body: SalesUnitCreate) => http.post<SalesUnit>(v(`/sales/projects/${projectId}/units`), body),
       brokers: () => http.get<SalesBroker[]>(v("/sales/brokers")),
-      createBroker: (body: Body) => http.post<SalesBroker>(v("/sales/brokers"), body),
+      createBroker: (body: SalesBrokerCreate) => http.post<SalesBroker>(v("/sales/brokers"), body),
       inviteBroker: (brokerId: string, email?: string) => http.post<SalesBroker>(v(`/sales/brokers/${brokerId}/invite`), { email }),
       commissions: () => http.get<SalesCommission[]>(v("/sales/commissions")),
       approveCommission: (id: string) => http.post<SalesCommission>(v(`/sales/commissions/${id}/approve`)),
       payCommission: (id: string, payout_reference: string) => http.post<SalesCommission>(v(`/sales/commissions/${id}/pay`), { payout_reference }),
       leads: () => http.get<SalesLead[]>(v("/sales/leads")),
-      createLead: (body: Body) => http.post<SalesLead>(v("/sales/leads"), body),
-      updateLead: (id: string, body: Body) => http.patch<SalesLead>(v(`/sales/leads/${id}`), body),
+      createLead: (body: SalesLeadCreate) => http.post<SalesLead>(v("/sales/leads"), body),
+      updateLead: (id: string, body: SalesLeadUpdate) => http.patch<SalesLead>(v(`/sales/leads/${id}`), body),
       leadActivities: (leadId: string) => http.get<SalesLeadActivity[]>(v(`/sales/leads/${leadId}/activities`)),
-      createLeadActivity: (leadId: string, body: Body) => http.post<SalesLeadActivity>(v(`/sales/leads/${leadId}/activities`), body),
+      createLeadActivity: (leadId: string, body: SalesLeadActivityCreate) => http.post<SalesLeadActivity>(v(`/sales/leads/${leadId}/activities`), body),
       importLeads: (form: FormData) => http.upload<LeadImportJob>(v("/sales/leads/import"), form),
       leadImports: () => http.get<LeadImportJob[]>(v("/sales/leads/imports")),
       leadImport: (jobId: string) => http.get<LeadImportJob>(v(`/sales/leads/imports/${jobId}`)),
       reservations: () => http.get<SalesReservation[]>(v("/sales/reservations")),
       bookings: () => http.get<SalesBooking[]>(v("/sales/bookings")),
-      reserve: (unitId: string, body: Body) => http.post<SalesReservation>(v(`/sales/units/${unitId}/reservations`), body),
+      reserve: (unitId: string, body: SalesReservationCreate) => http.post<SalesReservation>(v(`/sales/units/${unitId}/reservations`), body),
       decideReservation: (id: string, approve: boolean) => http.post<SalesReservation>(v(`/sales/reservations/${id}/decision`), { approve }),
       markSold: (id: string) => http.post(v(`/sales/bookings/${id}/mark-sold`)),
       milestones: (projectId: string) => http.get<SalesMilestone[]>(v(`/sales/projects/${projectId}/milestones`)),
-      createMilestone: (projectId: string, body: Body) => http.post<SalesMilestone>(v(`/sales/projects/${projectId}/milestones`), body),
-      updateMilestone: (projectId: string, id: string, body: Body) => http.patch<SalesMilestone>(v(`/sales/projects/${projectId}/milestones/${id}`), body),
+      createMilestone: (projectId: string, body: SalesMilestoneCreate) => http.post<SalesMilestone>(v(`/sales/projects/${projectId}/milestones`), body),
+      updateMilestone: (projectId: string, id: string, body: SalesMilestoneUpdate) => http.patch<SalesMilestone>(v(`/sales/projects/${projectId}/milestones/${id}`), body),
       completeMilestone: (id: string) => http.post<SalesDemandNote[]>(v(`/sales/milestones/${id}/complete`)),
       demandNotes: () => http.get<SalesDemandNote[]>(v("/sales/demand-notes")),
       demandNotePdfUrl: (noteId: string) => http.downloadUrl(v(`/sales/demand-notes/${noteId}/pdf`)),
       receipts: (noteId: string) => http.get<SalesReceipt[]>(v(`/sales/demand-notes/${noteId}/receipts`)),
-      recordReceipt: (noteId: string, body: Body) => http.post<SalesReceipt>(v(`/sales/demand-notes/${noteId}/receipts`), body),
+      recordReceipt: (noteId: string, body: SalesReceiptCreate) => http.post<SalesReceipt>(v(`/sales/demand-notes/${noteId}/receipts`), body),
       decideReceipt: (id: string, approve: boolean, note?: string) => http.post<SalesReceipt>(v(`/sales/receipts/${id}/decision`), { approve, note }),
     },
 
@@ -362,7 +439,8 @@ export function createApiClient(opts: ClientOptions) {
       openDealRoom: (deal_id: string) => http.post<ChatRoom>(v("/chat/rooms/deal"), { deal_id }),
       createGroup: (body: { name: string; member_ids: string[]; branch_id?: string | null; deal_id?: string | null }) =>
         http.post<ChatRoom>(v("/chat/rooms"), body),
-      messages: (roomId: string, limit = 80) => http.get<ChatMessage[]>(v(`/chat/rooms/${roomId}/messages`), { limit }),
+      messages: (roomId: string, limit = 80, beforeId?: string) =>
+        http.get<ChatMessage[]>(v(`/chat/rooms/${roomId}/messages`), { limit, before_id: beforeId }),
       sendMessage: (roomId: string, body: string) => http.post<ChatMessage>(v(`/chat/rooms/${roomId}/messages`), { body }),
       uploadAttachment: (roomId: string, form: FormData) => http.upload<ChatMessage>(v(`/chat/rooms/${roomId}/attachments`), form),
       attachmentUrl: (attachmentId: string) => http.downloadUrl(v(`/chat/attachments/${attachmentId}/file`)),
@@ -380,194 +458,32 @@ export function createApiClient(opts: ClientOptions) {
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
-export interface SalesProject {
-  id: string; tenant_id: string; branch_id: string | null; code: string; name: string; source_deal_id: string | null; property_id: string | null;
-  rera_number: string | null; project_type: string; status: string; address: string | null;
-}
-export interface SalesUnit {
-  id: string; project_id: string; branch_id: string | null; unit_number: string; unit_type: string; area_sqft: string; base_price: string;
-  plc_charges: string; status: string; lock_version: number;
-}
-export interface SalesBroker {
-  id: string; branch_id: string | null; user_id: string | null; name: string; email: string | null; phone: string | null; rera_number: string | null;
-  commission_percent: string; referral_code: string; is_active: boolean;
-}
-export interface SalesCommission {
-  id: string; broker_id: string; broker_name: string | null; booking_id: string; unit_id: string; unit_number: string | null; project_name: string | null;
-  lead_id: string; lead_name: string | null; base_amount: string; commission_percent: string; commission_amount: string;
-  status: string; payout_reference: string | null; approved_at: string | null; paid_at: string | null; created_at: string;
-}
-export interface SalesLead {
-  id: string; name: string; email: string | null; phone: string | null; source: string; status: string;
-  broker_id: string | null; assigned_to_id: string | null; project_id: string | null; attribution_expires_at: string | null; notes: string | null;
-}
-export interface SalesLeadActivity {
-  id: string; lead_id: string; activity_type: string; occurred_at: string; outcome: string | null;
-  summary: string; next_follow_up_at: string | null; status_after: string | null;
-  created_by_id: string | null; created_by_name: string | null; created_at: string;
-}
-export interface LeadImportError {
-  row: number; kind: string; reason: string;
-}
-export interface LeadImportResult {
-  filename: string; total_rows: number; created: number; skipped: number; failed: number;
-  errors: LeadImportError[]; errors_truncated: boolean;
-}
-export interface LeadImportJob {
-  id: string; status: string; filename: string | null; created_at: string;
-  started_at: string | null; finished_at: string | null; last_error: string | null;
-  result: LeadImportResult | null;
-}
-export interface SalesReservation {
-  id: string; unit_id: string; lead_id: string; broker_id: string | null; token_amount: string;
-  receipt_reference: string; status: string; expires_at: string;
-}
-export interface SalesBooking {
-  id: string; reservation_id: string; unit_id: string; lead_id: string; status: string; booked_at: string; agreement_reference: string | null;
-}
-export interface SalesMilestone {
-  id: string; project_id: string; unit_id: string | null; lead_id: string | null; key: string; name: string; percentage: string; position: number; trigger: string;
-  due_date: string | null; completed_at: string | null; has_demand_notes: boolean;
-}
-export interface SalesDemandNote {
-  id: string; booking_id: string; milestone_key: string; description: string; principal_amount: string;
-  tax_amount: string; due_at: string; status: string; project_id: string; unit_number: string; buyer_name: string;
-}
-export interface SalesReceipt {
-  id: string; demand_note_id: string; amount: string; paid_at: string; mode: string; reference: string;
-  status: string; reviewed_by_id: string | null; reviewed_at: string | null; review_note: string | null;
-}
-
-export interface Tenant {
-  id: string;
-  name: string;
-  slug: string;
-  country_code: string;
-  default_currency: string;
-  is_active: boolean;
-  settings: Record<string, unknown>;
-}
-
-export interface PlatformTenantAdmin {
-  tenant_id: string;
-  tenant_name: string;
-  membership_id: string | null;
-  invitation_id: string | null;
-  email: string;
-  display_name: string | null;
-  is_active: boolean | null;
-  can_reactivate: boolean;
-  accepted_at: string | null;
-  created_at: string | null;
-}
-
-export interface Feature<P = object> {
-  type: "Feature";
-  geometry: GeoJSONPolygon;
-  properties: P;
-}
-
-export interface FeatureCollection<P = object> {
-  type: "FeatureCollection";
-  features: Feature<P>[];
-}
-
-export interface ParcelFeatureProps {
-  property_id: string;
-  code: string;
-  name: string;
-  status: string;
-  color: string;
-  area_sqm: string | null;
-  derived: true;
-}
-
-export interface SyncOp {
-  op: "site_visit.create" | "site_visit.check_in" | "site_visit.check_out" | "site_visit.note" | "task.create" | "task.update";
-  client_ref: string;
-  visit_id?: string;
-  visit_client_ref?: string;
-  task_id?: string;
-  payload: Record<string, unknown>;
-}
-
-export interface SyncResult {
-  client_ref: string;
-  status: "applied" | "error";
-  id: string | null;
-  error: string | null;
-}
-
-export interface SyncPull {
-  server_time: string;
-  site_visits: SiteVisit[];
-  tasks: Task[];
-  properties: { id: string; code: string; name: string; status: string; latitude: string | null; longitude: string | null; survey_number: string | null; address: string | null; updated_at: string }[];
-}
-
-export interface ControlCenter {
-  deal: { id: string; code: string; title: string; status: string; priority: string; is_active: boolean; started_at: string; active_override_reason: string | null };
-  property: {
-    id: string; code: string; name: string; land_type: string; status: string; survey_number: string | null; khasra_number: string | null;
-    location: Record<string, string | undefined>; area: { value: string | null; unit: string | null; sqm_derived: string | null };
-    latitude: string | null; longitude: string | null; road_access: string; title_status: string; land_use: string | null;
-    geometry: { id: string; version: number; area_sqm: string | null; perimeter_m: string | null; derived: true; reviewed_at: string | null } | null;
-  };
-  stage: {
-    current: { key: string; name: string; category: string; color: string | null } | null;
-    days_in_stage: number | null; sla_days: number | null; is_overdue: boolean;
-    progress: { total_stages: number; completed_stages: number; bypassed_stages: number; percent: number; current_position: number | null };
-    stages: { key: string; name: string; status: string; color: string | null }[];
-  };
-  owners: {
-    summary: OwnershipSummary;
-    items: { owner_id: string; name: string; share_percent: string | null; ownership_type: string; ownership_verification: string; identity_verification: string; readiness: string }[];
-  };
-  documents: DocumentCompleteness | null;
-  due_diligence: Record<string, DDSummary>;
-  financials: FinancialSummary | null;
-  next_action: { action: string | null; due_date: string | null; assignee: { id: string; name: string | null } | null; is_overdue: boolean };
-  open_tasks: { id: string; title: string; priority: string; status: string; due_date: string | null; assignee_id: string | null }[];
-  upcoming_visits: { id: string; title: string; scheduled_start: string; status: string }[];
-  score: { total: number; coverage: number; computed_at: string; breakdown: DealScore["breakdown"] } | null;
-}
-
-export interface Pipeline {
-  activation_id: string | null;
-  template_version_id?: string;
-  stages: {
-    key: string; name: string; color: string | null; category: string; sla_days: number | null; count: number; value: string;
-    deals: { deal_id: string; code: string; title: string; priority: string; property_id: string; property_name: string; amount: string | null; currency: string; days_in_stage: number | null; is_stuck: boolean; next_action: string | null; next_action_due: string | null }[];
-  }[];
-  totals: { deals?: number; value?: string };
-}
-
-export interface Dashboard {
-  branch_breakdown: { branch_id: string | null; branch_name: string; active_deals: number; pipeline_value: string | null; properties: number }[] | null;
-  deals: { by_status: Record<string, number>; active: number; pipeline_value: string; won_this_month: number; by_stage: { stage: string; color: string | null; count: number }[] };
-  properties: { total: number };
-  payments: { due_next_30_days: number; due_next_30_days_amount: string; overdue_milestones: number };
-  tasks: { overdue: number; mine_open: number };
-  documents: { pending_review: number; expiring_30_days: number; expired: number };
-  geometry: { awaiting_review: number };
-  inventory: { approved: number; pending_approval: number };
-  site_visits: { upcoming_7_days: number };
-}
-
-export interface PriorityQueueItem {
-  id: string;
-  kind: string;
-  title: string;
-  subtitle: string;
-  urgency: "critical" | "high" | "normal";
-  badge: string;
-  assignee?: string | null;
-  link: string;
-  due_at: string | null;
-  score: number;
-}
-
-export interface PriorityQueue {
-  items: PriorityQueueItem[];
-  counts: { total: number; critical: number; high: number };
-}
+export type {
+  ControlCenter,
+  Dashboard,
+  Feature,
+  FeatureCollection,
+  LeadImportError,
+  LeadImportJob,
+  LeadImportResult,
+  ParcelFeatureProps,
+  Pipeline,
+  PlatformTenantAdmin,
+  PriorityQueue,
+  PriorityQueueItem,
+  SalesBooking,
+  SalesBroker,
+  SalesCommission,
+  SalesDemandNote,
+  SalesLead,
+  SalesLeadActivity,
+  SalesMilestone,
+  SalesProject,
+  SalesReceipt,
+  SalesReservation,
+  SalesUnit,
+  SyncOp,
+  SyncPull,
+  SyncResult,
+  Tenant,
+} from "@landcrm/domain";

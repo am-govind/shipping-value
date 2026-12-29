@@ -65,3 +65,63 @@ export type Permission = (typeof P)[keyof typeof P];
 export function can(permissions: readonly string[] | undefined, isSystemAdmin: boolean, p: Permission): boolean {
   return isSystemAdmin || (permissions ?? []).includes(p);
 }
+
+export type WorkspaceMode = "partner" | "accounts" | "sales" | "standard";
+export type DashboardKind = "accounts" | "salesperson" | "builder" | "broker" | "standard";
+export type SalesSurface = "inventory" | "projects" | "full";
+
+export interface Capabilities {
+  can: (p: Permission) => boolean;
+  workspaceMode: WorkspaceMode;
+  dashboardKind: DashboardKind;
+  salesSurface: SalesSurface;
+  isChannelPartnerOnly: boolean;
+  isTenantAdmin: boolean;
+  canViewSalesProjects: boolean;
+  canViewSalesLeads: boolean;
+  canReviewBranchReceipts: boolean;
+}
+
+export function capabilities(subject: {
+  permissions?: readonly string[];
+  is_system_admin?: boolean;
+  role_keys?: readonly string[];
+}): Capabilities {
+  const roles = subject.role_keys ?? [];
+  const isSystemAdmin = Boolean(subject.is_system_admin);
+  const isTenantAdmin = roles.includes("tenant_admin");
+  const isChannelPartnerOnly = roles.includes("channel_partner") && !isSystemAdmin && !isTenantAdmin;
+  const isSalesperson = roles.includes("salesperson");
+  const isBuilder = roles.includes("builder");
+  const isBroker = roles.includes("broker");
+  const isAccounts = roles.includes("accounts");
+
+  let workspaceMode: WorkspaceMode = "standard";
+  if (isChannelPartnerOnly) workspaceMode = "partner";
+  else if (isAccounts) workspaceMode = "accounts";
+  else if (isSalesperson || isBroker) workspaceMode = "sales";
+
+  let dashboardKind: DashboardKind = "standard";
+  if (isAccounts) dashboardKind = "accounts";
+  else if (isSalesperson) dashboardKind = "salesperson";
+  else if (isBuilder) dashboardKind = "builder";
+  else if (isBroker) dashboardKind = "broker";
+
+  let salesSurface: SalesSurface = "full";
+  if (isSalesperson) salesSurface = "inventory";
+  else if (isBuilder) salesSurface = "projects";
+
+  const hasPermission = (p: Permission) => can(subject.permissions, isSystemAdmin, p);
+
+  return {
+    can: hasPermission,
+    workspaceMode,
+    dashboardKind,
+    salesSurface,
+    isChannelPartnerOnly,
+    isTenantAdmin,
+    canViewSalesProjects: isSalesperson || isBuilder || isBroker,
+    canViewSalesLeads: isSalesperson && hasPermission(P.SALES_READ),
+    canReviewBranchReceipts: isAccounts,
+  };
+}

@@ -11,13 +11,21 @@ DO $$
 DECLARE
   t text;
   tenant_tables text[] := ARRAY[
-    'owners', 'properties', 'property_owners', 'deals', 'due_diligence_items', 'negotiation_entries',
-    'agreements', 'tasks', 'documents', 'required_document_rules', 'map_uploads', 'map_processing_runs',
+    'branches', 'salesperson_inventory_assignments',
+    'owners', 'owner_contacts', 'properties', 'property_assignments', 'property_owners',
+    'deals', 'deal_assignments', 'deal_stages', 'deal_checklist_items', 'deal_stage_transitions',
+    'deal_ownership_snapshots', 'due_diligence_items', 'negotiation_entries',
+    'agreements', 'tasks', 'documents', 'document_versions', 'document_reviews', 'document_access_grants',
+    'required_document_rules', 'map_uploads', 'map_processing_runs',
     'geometry_versions', 'nearby_features', 'payment_milestones', 'payments', 'site_visits',
-    'site_visit_media', 'site_records', 'site_record_revisions', 'scoring_models', 'deal_scores',
-    'notifications', 'tenant_sequences', 'tenant_workflow_activations',
-    'projects', 'sales_units', 'brokers', 'sales_leads', 'inventory_reservations',
-    'sales_bookings', 'project_payment_milestones', 'buyer_demand_notes', 'buyer_payment_receipts'
+    'site_visit_attendees', 'site_visit_notes', 'site_visit_media',
+    'site_records', 'site_record_revisions', 'scoring_models', 'deal_scores',
+    'notifications', 'device_push_tokens', 'tenant_sequences', 'tenant_workflow_activations',
+    'tenant_template_permissions',
+    'projects', 'sales_units', 'brokers', 'broker_commissions', 'sales_leads', 'sales_lead_activities',
+    'inventory_reservations', 'sales_bookings', 'project_payment_milestones',
+    'buyer_demand_notes', 'buyer_payment_receipts',
+    'chat_rooms', 'chat_room_members', 'chat_messages', 'chat_attachments'
   ];
 BEGIN
   FOREACH t IN ARRAY tenant_tables LOOP
@@ -35,7 +43,7 @@ DO $$
 DECLARE
   t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['document_classes', 'geo_units', 'audit_events', 'background_jobs'] LOOP
+  FOREACH t IN ARRAY ARRAY['document_classes', 'geo_units', 'audit_events', 'background_jobs', 'workflow_templates'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_or_system ON %I', t);
     EXECUTE format(

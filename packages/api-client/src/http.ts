@@ -14,13 +14,15 @@ export interface ClientOptions {
 }
 
 export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    message: string,
-    public details: Record<string, unknown> = {},
-  ) {
+  status: number;
+  code: string;
+  details: Record<string, unknown>;
+
+  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
     super(message);
+    this.status = status;
+    this.code = code;
+    this.details = details;
   }
 }
 
@@ -37,7 +39,11 @@ export function buildQuery(q?: Query): string {
 }
 
 export class Http {
-  constructor(private opts: ClientOptions) {}
+  private opts: ClientOptions;
+
+  constructor(opts: ClientOptions) {
+    this.opts = opts;
+  }
 
   get baseUrl() {
     return this.opts.baseUrl.replace(/\/$/, "");
@@ -115,5 +121,34 @@ export class Http {
   /** Like url() but carries the selected tenant, since a browser link cannot send the X-Tenant-Id header. */
   downloadUrl(path: string) {
     return this.url(path, { _tenant: this.opts.getTenantId?.() ?? undefined });
+  }
+
+  /** Fetch external/public JSON through the configured Http fetchImpl seam. */
+  async fetchJson<T>(url: string): Promise<T> {
+    const f = this.opts.fetchImpl ?? fetch;
+    const res = await f(url);
+    if (!res.ok) {
+      throw new ApiError(res.status, "http_error", `Request failed (${res.status})`);
+    }
+    return (await res.json()) as T;
+  }
+
+  /** Fetch binary content (files, images) through the authenticated Http seam. */
+  async fetchBlob(urlOrPath: string): Promise<Blob> {
+    const target = urlOrPath.startsWith("http://") || urlOrPath.startsWith("https://")
+      ? urlOrPath
+      : `${this.baseUrl}${urlOrPath}`;
+    const headers = await this.headers({ Accept: "*/*" });
+    const f = this.opts.fetchImpl ?? fetch;
+    const res = await f(target, {
+      method: "GET",
+      headers,
+      credentials: this.opts.mode === "cookie" ? "include" : "omit",
+    });
+    if (res.status === 401) this.opts.onUnauthorized?.();
+    if (!res.ok) {
+      throw new ApiError(res.status, "download_failed", `Download failed (${res.status})`);
+    }
+    return await res.blob();
   }
 }
