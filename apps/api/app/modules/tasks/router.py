@@ -1,105 +1,22 @@
 import uuid
-from datetime import date, datetime
-from typing import Literal
+from datetime import date
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 
-from app.core.db import utcnow
 from app.core.deps import DB, requires
-from app.core.errors import NotFound
 from app.core.pagination import Page, PageParams, paginate
 from app.core.permissions import P
-from app.core.schemas import ORMModel
 from app.core.tenancy import get_scoped, scoped
-from app.modules.audit import service as audit
-from app.modules.deals.access import get_visible_deal
 from app.modules.deals.access import visible_clause as deal_visible
 from app.modules.deals.models import Deal
-from app.modules.identity.models import TenantMembership
-from app.modules.properties.access import get_visible_property
 from app.modules.properties.access import visible_clause as prop_visible
 from app.modules.properties.models import Property
+from app.modules.tasks import service
 from app.modules.tasks.models import Task
+from app.modules.tasks.schemas import TaskCreate, TaskOut, TaskUpdate
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
-
-Status = Literal["open", "in_progress", "blocked", "done", "cancelled"]
-Priority = Literal["low", "medium", "high", "urgent"]
-
-
-class TaskCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=300)
-    description: str | None = None
-    priority: Priority = "medium"
-    due_date: date | None = None
-    assignee_id: uuid.UUID | None = None
-    property_id: uuid.UUID | None = None
-    deal_id: uuid.UUID | None = None
-    deal_stage_id: uuid.UUID | None = None
-    site_visit_id: uuid.UUID | None = None
-    client_ref: str | None = Field(default=None, max_length=64)
-
-
-class TaskUpdate(BaseModel):
-    title: str | None = None
-    description: str | None = None
-    status: Status | None = None
-    priority: Priority | None = None
-    due_date: date | None = None
-    assignee_id: uuid.UUID | None = None
-
-
-class TaskOut(ORMModel):
-    id: uuid.UUID
-    title: str
-    description: str | None
-    status: str
-    priority: str
-    due_date: date | None
-    assignee_id: uuid.UUID | None
-    property_id: uuid.UUID | None
-    deal_id: uuid.UUID | None
-    deal_stage_id: uuid.UUID | None
-    site_visit_id: uuid.UUID | None
-    completed_at: datetime | None
-    created_by_id: uuid.UUID | None
-    client_ref: str | None
-    created_at: datetime
-    updated_at: datetime
-
-
-def _require_member(db, tenant_id, user_id):
-    if user_id and db.scalar(
-        select(TenantMembership.id).where(TenantMembership.tenant_id == tenant_id, TenantMembership.user_id == user_id)
-    ) is None:
-        raise NotFound("Assignee is not a member of this tenant")
-
-
-def create_task(db, ctx, body: TaskCreate) -> Task:
-    if body.assignee_id is not None:
-        ctx.forbid_system_admin("assign tasks")
-    if body.client_ref:
-        existing = db.scalar(scoped(Task, ctx).where(Task.client_ref == body.client_ref))
-        if existing:
-            return existing
-    _require_member(db, ctx.tenant_id, body.assignee_id)
-    property_id = body.property_id
-    if body.deal_id:
-        deal = get_visible_deal(db, body.deal_id, ctx)
-        property_id = property_id or deal.property_id
-    if property_id:
-        get_visible_property(db, property_id, ctx)
-    if body.site_visit_id:
-        from app.modules.site_visits.models import SiteVisit
-
-        get_scoped(db, SiteVisit, body.site_visit_id, ctx, label="Site visit")
-    task = Task(tenant_id=ctx.tenant_id, branch_id=ctx.branch_id, created_by_id=ctx.user_id, **{**body.model_dump(), "property_id": property_id})
-    db.add(task)
-    db.flush()
-    audit.record(db, ctx, "task.created", "task", task.id, changes=audit.snapshot(task))
-    return task
 
 
 @router.get("", response_model=Page[TaskOut])
@@ -157,7 +74,7 @@ def list_tasks(
 
 @router.post("", response_model=TaskOut, status_code=201)
 def create(body: TaskCreate, db: DB, ctx=requires(P.TASK_WRITE)):
-    return create_task(db, ctx, body)
+    return service.create_task(db, ctx, body)
 
 
 @router.get("/{task_id}", response_model=TaskOut)
@@ -167,21 +84,4 @@ def get_task(task_id: uuid.UUID, db: DB, ctx=requires(P.TASK_READ)):
 
 @router.patch("/{task_id}", response_model=TaskOut)
 def update_task(task_id: uuid.UUID, body: TaskUpdate, db: DB, ctx=requires(P.TASK_WRITE)):
-    task = get_scoped(db, Task, task_id, ctx, label="Task")
-    changes = body.model_dump(exclude_unset=True)
-    if "assignee_id" in changes and changes["assignee_id"] != task.assignee_id:
-        ctx.forbid_system_admin("assign or reassign tasks")
-    if "assignee_id" in changes:
-        _require_member(db, ctx.tenant_id, changes["assignee_id"])
-    before = audit.snapshot(task)
-    for k, v in changes.items():
-        setattr(task, k, v)
-    if changes.get("status") == "done" and task.completed_at is None:
-        task.completed_at = utcnow()
-        task.completed_by_id = ctx.user_id
-    elif "status" in changes and changes["status"] != "done":
-        task.completed_at = None
-        task.completed_by_id = None
-    db.flush()
-    audit.record_update(db, ctx, "task", task, before)
-    return task
+    return service.update_task(db, ctx, task_id, body)
