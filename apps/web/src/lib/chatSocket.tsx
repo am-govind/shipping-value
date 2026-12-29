@@ -3,9 +3,9 @@
  * syncs React Query caches on incoming messages/presence/read-acks, and tracks typing state.
  */
 
-import type { ChatMessage, ChatWsEvent } from "@landcrm/domain";
+import type { ChatDirectoryUser, ChatMessage, ChatRoom, ChatWsEvent } from "@landcrm/domain";
 import { P } from "@landcrm/domain";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { api } from "./api";
@@ -29,6 +29,14 @@ const ChatContext = createContext<ChatContextValue>({
   typingByRoom: {},
   sendTyping: () => {},
 });
+
+export function appendChatMessage(qc: QueryClient, msg: ChatMessage, replaceId?: string) {
+  qc.setQueryData<ChatMessage[]>(["chat", "messages", msg.room_id], (old) => {
+    const base = replaceId ? (old ?? []).filter((m) => m.id !== replaceId) : old ?? [];
+    if (base.some((m) => m.id === msg.id)) return base;
+    return [...base, msg];
+  });
+}
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const me = useMe();
@@ -73,12 +81,29 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           }
 
           if (event.type === "message.new") {
-            qc.setQueryData<ChatMessage[]>(["chat", "messages", event.room_id], (old) => {
-              if (!old) return [event.message];
-              if (old.some((m) => m.id === event.message.id)) return old;
-              return [...old, event.message];
+            appendChatMessage(qc, event.message);
+            let foundRoom = false;
+            qc.setQueryData<ChatRoom[]>(["chat", "rooms"], (old) => {
+              if (!old) return old;
+              const idx = old.findIndex((r) => r.id === event.room_id);
+              if (idx === -1) return old;
+              foundRoom = true;
+              const target = old[idx]!;
+              const preview =
+                event.message.body.trim() ||
+                (event.message.attachments?.length ? `Attachment: ${event.message.attachments[0]!.filename}` : "");
+              const updated: ChatRoom = {
+                ...target,
+                last_message_text: preview,
+                last_message_at: event.message.created_at,
+                last_sender_name: event.message.sender_name || event.message.sender_email || target.last_sender_name,
+                unread_count: event.message.sender_id === me.id ? target.unread_count : target.unread_count + 1,
+              };
+              return [updated, ...old.slice(0, idx), ...old.slice(idx + 1)];
             });
-            void qc.invalidateQueries({ queryKey: ["chat", "rooms"] });
+            if (!foundRoom) {
+              void qc.invalidateQueries({ queryKey: ["chat", "rooms"] });
+            }
             // Clear sender's typing indicator when their message arrives
             setTypingByRoom((prev) => {
               const cur = prev[event.room_id];
@@ -94,11 +119,24 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                 .slice(0, 70);
               toast("success", `${sender}: ${cleanPreview || "Sent an attachment"}`);
             }
-          } else if (event.type === "room.created" || event.type === "read.ack") {
+          } else if (event.type === "room.created") {
             void qc.invalidateQueries({ queryKey: ["chat", "rooms"] });
+          } else if (event.type === "read.ack") {
+            if (event.user_id === me.id) {
+              qc.setQueryData<ChatRoom[]>(["chat", "rooms"], (old) =>
+                old?.map((r) => (r.id === event.room_id ? { ...r, unread_count: 0 } : r)),
+              );
+            }
           } else if (event.type === "presence") {
-            void qc.invalidateQueries({ queryKey: ["chat", "rooms"] });
-            void qc.invalidateQueries({ queryKey: ["chat", "directory"] });
+            qc.setQueryData<ChatDirectoryUser[]>(["chat", "directory"], (old) =>
+              old?.map((u) => (u.id === event.user_id ? { ...u, is_online: event.is_online } : u)),
+            );
+            qc.setQueryData<ChatRoom[]>(["chat", "rooms"], (old) =>
+              old?.map((r) => ({
+                ...r,
+                members: r.members.map((m) => (m.user_id === event.user_id ? { ...m, is_online: event.is_online } : m)),
+              })),
+            );
           } else if (event.type === "typing") {
             setTypingByRoom((prev) => {
               const list = (prev[event.room_id] ?? []).filter(

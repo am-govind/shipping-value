@@ -22,7 +22,7 @@ import {
   useAction,
 } from "../components/ui";
 import { api } from "../lib/api";
-import { useCan, useMe } from "../lib/auth";
+import { useCan, useCapabilities, useMe } from "../lib/auth";
 
 const LEAD_STATUSES = [
   { value: "new", label: "New" },
@@ -79,6 +79,7 @@ function toLocalOffsetIso(localValue: string): string {
 export function LeadsPage() {
   const allowed = useCan();
   const me = useMe();
+  const caps = useCapabilities();
   const users = useUsers();
   const qc = useQueryClient();
 
@@ -86,7 +87,7 @@ export function LeadsPage() {
   const canWrite = allowed(P.SALES_WRITE);
   const canViewAssignees = allowed(P.SALES_APPROVE);
   const canAssign = !me.is_system_admin && canViewAssignees;
-  const isSalesperson = me.role_keys.includes("salesperson");
+  const isSalesperson = caps.salesSurface === "inventory";
 
   const leads = useQuery({ queryKey: ["sales", "leads"], queryFn: api.sales.leads, enabled: canRead });
   const brokers = useQuery({ queryKey: ["sales", "brokers"], queryFn: api.sales.brokers, enabled: canRead });

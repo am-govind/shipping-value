@@ -310,9 +310,13 @@ export function MapPage() {
     setSearchError(null);
     setSuggestOpen(false);
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&q=${encodeURIComponent(q)}`);
-      if (!res.ok) throw new Error("Unable to search places right now");
-      const data = (await res.json()) as PlaceCandidate[];
+      const hits = await api.maps.geocode(q, 6);
+      const data: PlaceCandidate[] = hits.map((h, idx) => ({
+        place_id: idx,
+        display_name: h.label,
+        lat: String(h.latitude),
+        lon: String(h.longitude),
+      }));
       if (data.length === 0) {
         setSearchError(`No places found for "${q}". Try adding a city or locality name.`);
       } else {
