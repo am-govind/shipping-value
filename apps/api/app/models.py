@@ -22,4 +22,9 @@ from app.modules.site_visits import models as _site_visits  # noqa: F401
 from app.modules.tasks import models as _tasks  # noqa: F401
 from app.modules.workflows import models as _workflows  # noqa: F401
 
+# Register domain visibility policies whenever all models are loaded (API, worker, migrations).
+from app.modules.branches import access as _branches_access  # noqa: F401
+from app.modules.deals import access as _deals_access  # noqa: F401
+from app.modules.sales import access as _sales_access  # noqa: F401
+
 metadata = Base.metadata

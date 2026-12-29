@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import BinaryIO, Protocol
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.errors import Conflict, ValidationFailed
 
 CHUNK = 1024 * 1024
@@ -64,9 +64,10 @@ class _HashingReader:
 
 
 class LocalStorage:
-    def __init__(self, root: str):
+    def __init__(self, root: str, *, max_upload_bytes: int | None = None):
         self._root = Path(root).resolve()
         self._root.mkdir(parents=True, exist_ok=True)
+        self._max_upload_bytes = max_upload_bytes
 
     def _path(self, key: str) -> Path:
         p = (self._root / key).resolve()
@@ -79,7 +80,8 @@ class LocalStorage:
         if path.exists():
             raise Conflict("Object already exists; stored objects are immutable")
         path.parent.mkdir(parents=True, exist_ok=True)
-        reader = _HashingReader(stream, get_settings().max_upload_bytes)
+        limit = self._max_upload_bytes if self._max_upload_bytes is not None else get_settings().max_upload_bytes
+        reader = _HashingReader(stream, limit)
         tmp = path.with_suffix(path.suffix + ".part")
         try:
             with open(tmp, "wb") as fh:
@@ -105,12 +107,13 @@ class LocalStorage:
 
 
 class S3Storage:
-    def __init__(self) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         import boto3
 
-        s = get_settings()
+        s = settings or get_settings()
         self._bucket = s.s3_bucket
         self._ttl = s.presigned_url_ttl_seconds
+        self._max_upload_bytes = s.max_upload_bytes
         self._client = boto3.client(
             "s3",
             endpoint_url=s.s3_endpoint_url,
@@ -128,7 +131,7 @@ class S3Storage:
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") not in ("404", "NoSuchKey", "NotFound"):
                 raise
-        reader = _HashingReader(stream, get_settings().max_upload_bytes)
+        reader = _HashingReader(stream, self._max_upload_bytes)
         self._client.upload_fileobj(
             reader, self._bucket, key,
             ExtraArgs={"ContentType": content_type, "ServerSideEncryption": "AES256"},
@@ -155,9 +158,12 @@ class S3Storage:
         )
 
 
+def build_storage(settings: Settings) -> ObjectStorage:
+    if settings.storage_backend == "s3":
+        return S3Storage(settings)
+    return LocalStorage(settings.storage_local_root, max_upload_bytes=settings.max_upload_bytes)
+
+
 @lru_cache
 def get_storage() -> ObjectStorage:
-    s = get_settings()
-    if s.storage_backend == "s3":
-        return S3Storage()
-    return LocalStorage(s.storage_local_root)
+    return build_storage(get_settings())

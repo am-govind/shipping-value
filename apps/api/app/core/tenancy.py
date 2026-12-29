@@ -1,15 +1,59 @@
-"""Service-layer tenant enforcement. All tenant-owned reads must go through these helpers."""
+"""Service-layer tenant and visibility enforcement.
+
+All tenant-owned reads must go through these helpers. Domain modules register
+resource-specific visibility predicates via ``register_visibility_policy`` so
+``core`` stays decoupled from domain models.
+"""
 
 import uuid
-from typing import TypeVar
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, TypeVar
 
-from sqlalchemy import Select, and_, exists, false, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, false, select, true
 from sqlalchemy.orm import Session
 
 from app.core.context import RequestContext
 from app.core.errors import NotFound
 
 M = TypeVar("M")
+
+ListPredicate = Callable[[type[Any], RequestContext], ColumnElement[bool]]
+ItemPredicate = Callable[[Session, Any, RequestContext], bool]
+
+
+@dataclass(frozen=True)
+class VisibilityPolicy:
+    list_predicate: ListPredicate | None = None
+    item_predicate: ItemPredicate | None = None
+
+
+_VISIBILITY_POLICIES: dict[str, VisibilityPolicy] = {}
+_REQUIRED_POLICY_TABLES = frozenset({"deals", "sales_units", "sales_leads"})
+
+
+def _policy_for(tablename: str) -> VisibilityPolicy | None:
+    policy = _VISIBILITY_POLICIES.get(tablename)
+    if policy is None and tablename in _REQUIRED_POLICY_TABLES:
+        raise RuntimeError(f"Visibility policy for {tablename!r} is not registered; import app.models")
+    return policy
+
+
+def register_visibility_policy(
+    tablename: str,
+    *,
+    list_predicate: ListPredicate | None = None,
+    item_predicate: ItemPredicate | None = None,
+) -> None:
+    """Register domain-specific row visibility predicates for a table."""
+    _VISIBILITY_POLICIES[tablename] = VisibilityPolicy(
+        list_predicate=list_predicate,
+        item_predicate=item_predicate,
+    )
+
+
+def is_salesperson_scoped(ctx: RequestContext) -> bool:
+    return "salesperson" in ctx.role_keys and not ctx.is_system_admin and "builder" not in ctx.role_keys
 
 
 def effective_branch_id(ctx: RequestContext) -> uuid.UUID | None:
@@ -21,37 +65,25 @@ def scoped(model: type[M], ctx: RequestContext) -> Select:
     return query.where(branch_filter(model, ctx))
 
 
-def branch_filter(model: type[M], ctx: RequestContext):
+def branch_filter(model: type[M], ctx: RequestContext) -> ColumnElement[bool]:
     branch_column = getattr(model, "branch_id", None)
-    if branch_column is None or ctx.is_system_admin or "builder" in ctx.role_keys:
-        return true()
-    if "tenant_admin" in ctx.role_keys:
-        return branch_column == ctx.active_branch_id if ctx.active_branch_id else true()
-    if ctx.role_keys.intersection({"broker", "salesperson", "accounts"}):
-        if ctx.branch_id is None:
-            return false()
-        conditions = [branch_column == ctx.branch_id]
-        if "salesperson" in ctx.role_keys and getattr(model, "__tablename__", "") == "sales_leads":
-            conditions.append(model.assigned_to_id == ctx.user_id)  # type: ignore[attr-defined]
-        if "salesperson" in ctx.role_keys and getattr(model, "__tablename__", "") == "deals":
-            from app.modules.deals.models import DealAssignment
+    tablename = getattr(model, "__tablename__", "")
+    conditions: list[ColumnElement[bool]] = []
 
-            conditions.append(model.id.in_(select(DealAssignment.deal_id).where(DealAssignment.user_id == ctx.user_id)))  # type: ignore[attr-defined]
-        if "salesperson" in ctx.role_keys and getattr(model, "__tablename__", "") == "sales_units":
-            from app.modules.branches.models import SalespersonInventoryAssignment
+    if branch_column is not None and not (ctx.is_system_admin or "builder" in ctx.role_keys):
+        if "tenant_admin" in ctx.role_keys:
+            if ctx.active_branch_id:
+                conditions.append(branch_column == ctx.active_branch_id)
+        elif ctx.role_keys.intersection({"broker", "salesperson", "accounts"}):
+            if ctx.branch_id is None:
+                return false()
+            conditions.append(branch_column == ctx.branch_id)
 
-            assignment = SalespersonInventoryAssignment
-            has_any = exists(select(assignment.id).where(
-                assignment.tenant_id == ctx.require_tenant(), assignment.branch_id == ctx.branch_id,
-                assignment.salesperson_user_id == ctx.user_id,
-            ))
-            assigned = select(assignment.unit_id).where(
-                assignment.tenant_id == ctx.require_tenant(), assignment.branch_id == ctx.branch_id,
-                assignment.salesperson_user_id == ctx.user_id,
-            )
-            conditions.append(or_(~has_any, model.id.in_(assigned)))  # type: ignore[attr-defined]
-        return and_(*conditions)
-    return true()
+    policy = _policy_for(tablename)
+    if policy and policy.list_predicate is not None:
+        conditions.append(policy.list_predicate(model, ctx))
+
+    return and_(*conditions) if conditions else true()
 
 
 def _branch_visible(obj: object, ctx: RequestContext) -> bool:
@@ -69,22 +101,10 @@ def get_scoped(session: Session, model: type[M], obj_id: uuid.UUID, ctx: Request
     obj = session.get(model, obj_id)
     if obj is None or getattr(obj, "tenant_id", None) != ctx.require_tenant() or not _branch_visible(obj, ctx):
         raise NotFound(f"{label or model.__name__} not found")
-    if "salesperson" in ctx.role_keys and getattr(model, "__tablename__", "") == "sales_units":
-        from app.modules.branches.models import SalespersonInventoryAssignment
-
-        has_any = session.scalar(select(exists().where(
-            SalespersonInventoryAssignment.tenant_id == ctx.require_tenant(),
-            SalespersonInventoryAssignment.branch_id == ctx.branch_id,
-            SalespersonInventoryAssignment.salesperson_user_id == ctx.user_id,
-        )))
-        assigned = session.scalar(select(exists().where(
-            SalespersonInventoryAssignment.tenant_id == ctx.require_tenant(),
-            SalespersonInventoryAssignment.branch_id == ctx.branch_id,
-            SalespersonInventoryAssignment.salesperson_user_id == ctx.user_id,
-            SalespersonInventoryAssignment.unit_id == obj_id,
-        )))
-        if has_any and not assigned:
-            raise NotFound(f"{label or model.__name__} not found")
+    tablename = getattr(model, "__tablename__", "")
+    policy = _policy_for(tablename)
+    if policy and policy.item_predicate is not None and not policy.item_predicate(session, obj, ctx):
+        raise NotFound(f"{label or model.__name__} not found")
     return obj
 
 

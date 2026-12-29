@@ -5,8 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 import app.models  # noqa: F401
-from app.core.config import get_settings
-from app.core.db import SessionLocal
+from app.core.container import AppContainer, build_container
 from app.core.errors import install_error_handlers
 from app.core.middleware import RateLimitMiddleware, RequestContextMiddleware
 from app.modules.audit.router import router as audit_router
@@ -35,8 +34,9 @@ from app.modules.workflows.router import router as workflows_router
 API_PREFIX = "/api/v1"
 
 
-def create_app() -> FastAPI:
-    settings = get_settings()
+def create_app(container: AppContainer | None = None) -> FastAPI:
+    resolved_container = container or build_container()
+    settings = resolved_container.settings
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     app = FastAPI(
@@ -46,6 +46,7 @@ def create_app() -> FastAPI:
         docs_url=f"{API_PREFIX}/docs" if settings.env != "production" else None,
         redoc_url=None,
     )
+    app.state.container = resolved_container
     app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_minute)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
@@ -74,7 +75,7 @@ def create_app() -> FastAPI:
 
     @app.get("/ready", include_in_schema=False)
     def ready() -> dict:
-        with SessionLocal() as s:
+        with resolved_container.session_factory() as s:
             s.execute(text("SELECT 1"))
         return {"status": "ready"}
 
