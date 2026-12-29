@@ -15,7 +15,7 @@ import {
   useToast,
 } from "../components/ui";
 import { api } from "../lib/api";
-import { useMe } from "../lib/auth";
+import { useCapabilities, useMe } from "../lib/auth";
 import { DEFAULT_PREFS, loadUserPrefs, saveUserPrefs, type UserPrefs } from "../lib/prefs";
 import { useTheme, type ThemePreference } from "../lib/theme";
 
@@ -34,6 +34,7 @@ function groupPermissions(permissions: string[]): { domain: string; actions: str
 
 export function SettingsPage() {
   const me = useMe();
+  const caps = useCapabilities();
   const qc = useQueryClient();
   const toast = useToast();
   const { preference, resolved, setPreference } = useTheme();
@@ -70,11 +71,11 @@ export function SettingsPage() {
   const currentTenant = me.memberships.find((m) => m.tenant_id === me.tenant_id)?.tenant_name ?? (me.is_system_admin ? "Platform workspace" : "—");
   const currentBranch = branches.data?.find((b) => b.id === me.branch_id)?.name;
 
-  const isBroker = me.role_keys.includes("broker");
-  const isSalesperson = me.role_keys.includes("salesperson");
-  const isAccounts = me.role_keys.includes("accounts");
-  const isBuilder = me.role_keys.includes("builder");
-  const isAdminOrMgmt = me.role_keys.includes("tenant_admin") || me.role_keys.includes("management") || me.is_system_admin;
+  const isBroker = caps.dashboardKind === "broker";
+  const isSalesperson = caps.salesSurface === "inventory";
+  const isAccounts = caps.dashboardKind === "accounts";
+  const isBuilder = caps.salesSurface === "projects";
+  const isAdminOrMgmt = caps.isTenantAdmin || me.role_keys.includes("management") || me.is_system_admin;
   const permGroups = groupPermissions(me.permissions);
 
   return (

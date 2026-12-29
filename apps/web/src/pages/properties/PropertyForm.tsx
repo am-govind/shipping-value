@@ -51,32 +51,10 @@ export function PropertyForm({ property, onClose, onSaved }: { property?: Proper
     setGeoLookupLoading(true);
     setGeoLookupMsg(null);
     try {
-      let match: { lat: number; lon: number; label: string } | null = null;
-      try {
-        const apiHits = await api.maps.geocode(query);
-        if (apiHits.length > 0) {
-          match = {
-            lat: Number(apiHits[0]!.latitude),
-            lon: Number(apiHits[0]!.longitude),
-            label: apiHits[0]!.label,
-          };
-        }
-      } catch {
-        // Fall through to direct OSM Nominatim lookup
-      }
-      if (!match) {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`);
-        if (res.ok) {
-          const data = (await res.json()) as { display_name: string; lat: string; lon: string }[];
-          if (data.length > 0) {
-            match = {
-              lat: Number(data[0]!.lat),
-              lon: Number(data[0]!.lon),
-              label: data[0]!.display_name,
-            };
-          }
-        }
-      }
+      const hits = await api.maps.geocode(query, 1);
+      const match = hits[0]
+        ? { lat: Number(hits[0].latitude), lon: Number(hits[0].longitude), label: hits[0].label }
+        : null;
       if (!match || !Number.isFinite(match.lat) || !Number.isFinite(match.lon)) {
         setGeoLookupMsg({
           tone: "error",

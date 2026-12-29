@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { useUsers } from "../../components/TasksPanel";
 import { Badge, Button, Card, DateText, Empty, Field, Input, Modal, PageHeader, Select, Stat, StatusBadge, Table, Tabs, TextArea, useAction } from "../../components/ui";
 import { api } from "../../lib/api";
-import { useCan, useMe } from "../../lib/auth";
+import { useCan, useCapabilities, useMe } from "../../lib/auth";
 import { loadUserPrefs } from "../../lib/prefs";
 
 const DEAL_STATUSES = ["open", "on_hold", "won", "lost", "cancelled"] as const;
@@ -30,8 +30,9 @@ function Pipeline() {
   const navigate = useNavigate();
   const allowed = useCan();
   const me = useMe();
-  const isSalesperson = me.role_keys.includes("salesperson");
-  const isBroker = me.role_keys.includes("broker");
+  const caps = useCapabilities();
+  const isSalesperson = caps.salesSurface === "inventory";
+  const isBroker = caps.dashboardKind === "broker";
   const users = useUsers();
   const branchSalespeople = useQuery({
     queryKey: ["branch-salespeople", me.branch_id],
@@ -349,8 +350,9 @@ function Pipeline() {
 function DealList() {
   const navigate = useNavigate();
   const me = useMe();
-  const isSalesperson = me.role_keys.includes("salesperson");
-  const isBroker = me.role_keys.includes("broker");
+  const caps = useCapabilities();
+  const isSalesperson = caps.salesSurface === "inventory";
+  const isBroker = caps.dashboardKind === "broker";
   const users = useUsers();
   const [f, setF] = useState({ q: "", status: "open", priority: "", assignee: "" });
   const branchSalespeople = useQuery({
