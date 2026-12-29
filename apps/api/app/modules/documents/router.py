@@ -9,12 +9,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.db import utcnow
-from app.core.deps import DB, TenantCtx, requires
+from app.core.deps import DB, StorageDep, TenantCtx, requires
 from app.core.errors import NotFound, ValidationFailed
 from app.core.pagination import Page, PageParams
 from app.core.permissions import P
 from app.core.schemas import ORMModel
-from app.core.storage import get_storage, safe_filename
+from app.core.storage import safe_filename
 from app.core.tenancy import get_scoped
 from app.modules.audit import service as audit
 from app.modules.documents import service
@@ -269,6 +269,7 @@ def list_documents(
 def upload_document(
     ctx: TenantCtx,
     db: DB,
+    storage: StorageDep,
     file: UploadFile = File(...),
     title: str = Form(...),
     class_key: str | None = Form(None),
@@ -290,6 +291,7 @@ def upload_document(
         content_type=file.content_type or "application/octet-stream", property_id=property_id, deal_id=deal_id,
         owner_id=owner_id, site_visit_id=site_visit_id, access_policy=access_policy, expiry_date=expiry_date,
         renewal_due_date=renewal_due_date, reference_number=reference_number, issued_on=issued_on, description=description,
+        storage=storage,
     )
     db.refresh(doc)
     return to_out(doc)
@@ -320,25 +322,24 @@ def update_document(document_id: uuid.UUID, body: DocumentUpdate, db: DB, ctx=re
 
 
 @router.post("/documents/{document_id}/versions", response_model=DocumentOut, status_code=201)
-def upload_version(document_id: uuid.UUID, ctx: TenantCtx, db: DB, file: UploadFile = File(...), note: str | None = Form(None)):
+def upload_version(document_id: uuid.UUID, ctx: TenantCtx, db: DB, storage: StorageDep, file: UploadFile = File(...), note: str | None = Form(None)):
     doc = service.get_accessible(db, ctx, document_id, action="version")
     service.add_version(
         db, ctx, doc, stream=file.file, filename=safe_filename(file.filename or "upload"),
-        content_type=file.content_type or "application/octet-stream", note=note,
+        content_type=file.content_type or "application/octet-stream", note=note, storage=storage,
     )
     db.refresh(doc)
     return to_out(doc)
 
 
 @router.get("/documents/{document_id}/versions/{version_no}/download")
-def download(document_id: uuid.UUID, version_no: int, ctx: TenantCtx, db: DB):
+def download(document_id: uuid.UUID, version_no: int, ctx: TenantCtx, db: DB, storage: StorageDep):
     doc = service.get_accessible(db, ctx, document_id, action="download")
     version = db.scalar(select(DocumentVersion).where(DocumentVersion.document_id == doc.id, DocumentVersion.version_no == version_no))
     if version is None:
         raise NotFound("Version not found")
     audit.record(db, ctx, "document.downloaded", "document", doc.id, metadata={"version": version_no})
     db.commit()
-    storage = get_storage()
     url = storage.presigned_get(version.storage_key, filename=version.filename, content_type=version.content_type)
     if url:
         return RedirectResponse(url, status_code=302)

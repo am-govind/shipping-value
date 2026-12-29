@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_auth_provider
+from app.core.auth.provider import AuthProvider
 from app.core.auth.crypto import decrypt_json, encrypt_json, hash_token, random_token
 from app.core.auth.provider import TokenSet
 from app.core.config import get_settings
@@ -44,7 +45,7 @@ def create_web_session(
     return raw
 
 
-def load_web_session(session: Session, raw: str) -> tuple[WebSession, str]:
+def load_web_session(session: Session, raw: str, *, auth_provider: AuthProvider | None = None) -> tuple[WebSession, str]:
     """Returns the session and a currently valid access token, refreshing server-side if needed."""
     ws = session.scalar(select(WebSession).where(WebSession.session_hash == hash_token(raw)))
     now = utcnow()
@@ -57,14 +58,14 @@ def load_web_session(session: Session, raw: str) -> tuple[WebSession, str]:
     if _aware(ws.access_expires_at) - timedelta(seconds=30) < now:
         if not tokens.get("refresh_token"):
             raise Unauthorized("Session expired")
-        refreshed = get_auth_provider().refresh(tokens["refresh_token"])
+        refreshed = (auth_provider or get_auth_provider()).refresh(tokens["refresh_token"])
         ws.encrypted_tokens = _store(refreshed, tokens)
         ws.access_expires_at = now + timedelta(seconds=refreshed.expires_in)
         tokens["access_token"] = refreshed.access_token
     return ws, tokens["access_token"]
 
 
-def revoke_web_session(session: Session, raw: str) -> dict | None:
+def revoke_web_session(session: Session, raw: str, *, auth_provider: AuthProvider | None = None) -> dict | None:
     ws = session.scalar(select(WebSession).where(WebSession.session_hash == hash_token(raw)))
     if ws is None or ws.revoked_at is not None:
         return None
@@ -75,7 +76,7 @@ def revoke_web_session(session: Session, raw: str) -> dict | None:
         raise Unauthorized("Session expired") from exc
     if tokens.get("refresh_token"):
         try:
-            get_auth_provider().revoke(tokens["refresh_token"])
+            (auth_provider or get_auth_provider()).revoke(tokens["refresh_token"])
         except Exception:  # noqa: BLE001 - revocation is best-effort
             pass
     return tokens

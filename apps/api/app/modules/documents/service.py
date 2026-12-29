@@ -9,7 +9,7 @@ from app.core.context import RequestContext
 from app.core.db import utcnow
 from app.core.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.core.permissions import P
-from app.core.storage import build_key, get_storage
+from app.core.storage import ObjectStorage, build_key, get_storage
 from app.core.tenancy import get_scoped
 from app.modules.audit import service as audit
 from app.modules.documents.models import (
@@ -127,8 +127,19 @@ def _check_upload(ctx: RequestContext, cls: DocumentClass, filename: str) -> Non
         raise ValidationFailed("This file type is not allowed")
 
 
-def _store_version(session: Session, ctx: RequestContext, doc: Document, *, stream: BinaryIO, filename: str, content_type: str, note: str | None) -> DocumentVersion:
-    stored = get_storage().put(build_key(doc.tenant_id, "documents", doc.id, filename), stream, content_type)
+def _store_version(
+    session: Session,
+    ctx: RequestContext,
+    doc: Document,
+    *,
+    stream: BinaryIO,
+    filename: str,
+    content_type: str,
+    note: str | None,
+    storage: ObjectStorage | None = None,
+) -> DocumentVersion:
+    resolved_storage = storage or get_storage()
+    stored = resolved_storage.put(build_key(doc.tenant_id, "documents", doc.id, filename), stream, content_type)
     doc.current_version_no += 1
     version = DocumentVersion(
         document_id=doc.id, version_no=doc.current_version_no, storage_key=stored.key, filename=filename,
@@ -163,6 +174,7 @@ def create_document(
     reference_number: str | None = None,
     issued_on: date | None = None,
     description: str | None = None,
+    storage: ObjectStorage | None = None,
 ) -> tuple[Document, DocumentVersion]:
     from app.modules.deals.access import get_visible_deal
     from app.modules.owners.models import Owner
@@ -194,7 +206,7 @@ def create_document(
     doc.document_class = cls
     session.add(doc)
     session.flush()
-    version = _store_version(session, ctx, doc, stream=stream, filename=filename, content_type=content_type, note=None)
+    version = _store_version(session, ctx, doc, stream=stream, filename=filename, content_type=content_type, note=None, storage=storage)
     audit.record(
         session, ctx, "document.uploaded", "document", doc.id,
         metadata={"class": cls.key, "version": version.version_no, "sha256": version.sha256, "size": version.size_bytes,
@@ -203,9 +215,19 @@ def create_document(
     return doc, version
 
 
-def add_version(session: Session, ctx: RequestContext, doc: Document, *, stream: BinaryIO, filename: str, content_type: str, note: str | None) -> DocumentVersion:
+def add_version(
+    session: Session,
+    ctx: RequestContext,
+    doc: Document,
+    *,
+    stream: BinaryIO,
+    filename: str,
+    content_type: str,
+    note: str | None,
+    storage: ObjectStorage | None = None,
+) -> DocumentVersion:
     _check_upload(ctx, doc.document_class, filename)
-    version = _store_version(session, ctx, doc, stream=stream, filename=filename, content_type=content_type, note=note)
+    version = _store_version(session, ctx, doc, stream=stream, filename=filename, content_type=content_type, note=note, storage=storage)
     audit.record(
         session, ctx, "document.version_added", "document", doc.id,
         metadata={"version": version.version_no, "sha256": version.sha256, "size": version.size_bytes, "note": note},

@@ -11,10 +11,9 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from app.core.auth import get_auth_provider
 from app.core.auth.crypto import pkce_challenge, random_token
 from app.core.config import get_settings
-from app.core.deps import DB, Ctx, TenantCtx, requires
+from app.core.deps import DB, AuthDep, Ctx, TenantCtx, requires
 from app.core.db import utcnow
 from app.core.errors import Forbidden, NotFound, Unauthorized, ValidationFailed
 from app.core.permissions import ALL_PERMISSIONS, P
@@ -93,6 +92,7 @@ def _state_cookie_name(state: str) -> str:
 @auth_router.get("/login")
 def login(
     db: DB,
+    provider: AuthDep,
     return_to: str | None = None,
     email: str | None = None,
     prompt: str | None = None,
@@ -109,7 +109,6 @@ def login(
         expires_at=utcnow() + timedelta(minutes=10),
     )
     db.add(attempt)
-    provider = get_auth_provider()
     clean_email = email.strip().lower() if email else None
     if clean_email and hasattr(provider, "login_email"):
         provider.login_email = clean_email
@@ -130,7 +129,7 @@ def login(
 
 
 @auth_router.get("/callback")
-def callback(request: Request, db: DB, code: str | None = None, state: str | None = None, error: str | None = None) -> RedirectResponse:
+def callback(request: Request, db: DB, provider: AuthDep, code: str | None = None, state: str | None = None, error: str | None = None) -> RedirectResponse:
     if error:
         raise Unauthorized("Identity provider rejected sign-in", details={"reason": error})
     if not code or not state:
@@ -144,7 +143,6 @@ def callback(request: Request, db: DB, code: str | None = None, state: str | Non
     if expires < utcnow():
         db.delete(attempt)
         raise Unauthorized("Login attempt expired")
-    provider = get_auth_provider()
     tokens = provider.exchange_code(code=code, code_verifier=attempt.code_verifier, redirect_uri=_callback_uri())
     if not tokens.id_token:
         raise Unauthorized("Identity provider did not return an ID token")
@@ -200,14 +198,14 @@ def callback(request: Request, db: DB, code: str | None = None, state: str | Non
 
 
 @auth_router.post("/logout")
-def logout(request: Request, response: Response, db: DB) -> dict:
+def logout(request: Request, response: Response, db: DB, provider: AuthDep) -> dict:
     settings = get_settings()
     raw = request.cookies.get(settings.session_cookie_name)
     end_session_url = None
     if raw:
-        tokens = revoke_web_session(db, raw)
+        tokens = revoke_web_session(db, raw, auth_provider=provider)
         if tokens is not None:
-            end_session_url = get_auth_provider().end_session_url(
+            end_session_url = provider.end_session_url(
                 id_token_hint=tokens.get("id_token"), post_logout_redirect_uri=settings.web_app_url
             )
     response.delete_cookie(settings.session_cookie_name, path="/")

@@ -22,6 +22,18 @@ from app.modules.identity.models import (
 )
 
 
+def require_tenant_member(
+    session: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, label: str = "User"
+) -> None:
+    if (
+        session.scalar(
+            select(TenantMembership.id).where(TenantMembership.tenant_id == tenant_id, TenantMembership.user_id == user_id)
+        )
+        is None
+    ):
+        raise NotFound(f"{label} is not a member of this tenant")
+
+
 def upsert_user_from_claims(session: Session, claims: TokenClaims) -> User:
     user = session.scalar(
         select(User).where(User.oidc_issuer == claims.issuer, User.oidc_subject == claims.subject)
