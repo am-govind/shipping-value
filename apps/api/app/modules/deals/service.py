@@ -8,10 +8,12 @@ from app.core.db import utcnow
 from app.core.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.core.permissions import P
 from app.core.sequences import take
-from app.core.tenancy import effective_branch_id
+from app.core.tenancy import effective_branch_id, get_scoped
 from app.modules.audit import service as audit
+from app.modules.branches.cascade import BranchCascadeContext, move_to_branch, register_branch_cascade
 from app.modules.deals.models import (
     ACTIVE_STATUSES,
+    Agreement,
     Deal,
     DealAssignment,
     DealChecklistItem,
@@ -19,9 +21,23 @@ from app.modules.deals.models import (
     DealStage,
     DealStageTransition,
     DueDiligenceItem,
+    NegotiationEntry,
 )
-from app.modules.deals.schemas import ChecklistItemOut, DDSummary, DealCreate, DealStageOut
-from app.modules.identity.models import Tenant, TenantMembership
+from app.modules.identity.models import TenantMembership
+from app.modules.deals.schemas import (
+    AgreementIn,
+    AgreementUpdate,
+    ChecklistItemOut,
+    DDItemIn,
+    DDItemUpdate,
+    DDSummary,
+    DealCreate,
+    DealStageOut,
+    DealUpdate,
+    NegotiationIn,
+)
+from app.modules.identity.models import Tenant
+from app.modules.identity.service import require_tenant_member
 from app.modules.properties import service as property_service
 from app.modules.properties.access import get_visible_property
 from app.modules.properties.models import Property, PropertyOwner
@@ -458,3 +474,150 @@ def due_diligence_summary(session: Session, deal: Deal) -> list[DDSummary]:
 
 def current_stage_def(session: Session, deal: Deal) -> StageDefinition | None:
     return session.get(StageDefinition, deal.current_stage_id) if deal.current_stage_id else None
+
+
+def update_deal(session: Session, ctx: RequestContext, deal: Deal, body: DealUpdate) -> Deal:
+    before = audit.snapshot(deal)
+    changes = body.model_dump(exclude_unset=True)
+    if "next_action_assignee_id" in changes and changes["next_action_assignee_id"] != deal.next_action_assignee_id:
+        ctx.forbid_system_admin("assign deal actions")
+    if changes.get("next_action_assignee_id"):
+        require_tenant_member(session, ctx.require_tenant(), changes["next_action_assignee_id"])
+    for k, v in changes.items():
+        setattr(deal, k, v)
+    session.flush()
+    audit.record_update(session, ctx, "deal", deal, before)
+    return deal
+
+
+def add_assignment(session: Session, ctx: RequestContext, deal: Deal, user_id: uuid.UUID, role: str) -> DealAssignment:
+    ctx.forbid_system_admin("assign deal team members")
+    require_tenant_member(session, ctx.require_tenant(), user_id)
+    existing = next((a for a in deal.assignments if a.user_id == user_id), None)
+    if existing:
+        existing.role = role
+        return existing
+    assignment = DealAssignment(deal_id=deal.id, user_id=user_id, role=role)
+    session.add(assignment)
+    session.flush()
+    audit.record(session, ctx, "deal.assigned", "deal", deal.id, metadata={"user_id": str(user_id), "role": role})
+    return assignment
+
+
+def remove_assignment(session: Session, ctx: RequestContext, deal: Deal, user_id: uuid.UUID) -> None:
+    ctx.forbid_system_admin("remove deal team assignments")
+    assignment = next((a for a in deal.assignments if a.user_id == user_id), None)
+    if assignment is None:
+        raise NotFound("Assignment not found")
+    session.delete(assignment)
+    audit.record(session, ctx, "deal.unassigned", "deal", deal.id, metadata={"user_id": str(user_id)})
+
+
+def create_dd_item(session: Session, ctx: RequestContext, deal: Deal, body: DDItemIn) -> DueDiligenceItem:
+    tenant_id = ctx.require_tenant()
+    if body.assignee_id:
+        require_tenant_member(session, tenant_id, body.assignee_id)
+    item = DueDiligenceItem(tenant_id=tenant_id, deal_id=deal.id, created_by_id=ctx.user_id, **body.model_dump())
+    session.add(item)
+    session.flush()
+    audit.record(
+        session,
+        ctx,
+        "due_diligence.created",
+        "deal",
+        deal.id,
+        metadata={"item_id": str(item.id), **body.model_dump(mode="json")},
+    )
+    return item
+
+
+def _get_deal_child(session: Session, model, obj_id: uuid.UUID, deal: Deal, ctx: RequestContext, label: str):
+    obj = get_scoped(session, model, obj_id, ctx, label=label)
+    if obj.deal_id != deal.id:
+        raise NotFound(f"{label} not found")
+    return obj
+
+
+def update_dd_item(
+    session: Session, ctx: RequestContext, deal: Deal, item_id: uuid.UUID, body: DDItemUpdate
+) -> DueDiligenceItem:
+    item = _get_deal_child(session, DueDiligenceItem, item_id, deal, ctx, "Due-diligence item")
+    changes = body.model_dump(exclude_unset=True)
+    if "status" in changes and changes["status"] in ("clear", "issue_found", "waived"):
+        ctx.require(P.DUE_DILIGENCE_REVIEW)
+        item.reviewer_id = ctx.user_id
+        item.reviewed_at = utcnow()
+    else:
+        ctx.require(P.DEAL_WRITE)
+    if changes.get("document_ids") is not None:
+        changes["document_ids"] = [str(d) for d in changes["document_ids"]]
+    before = audit.snapshot(item)
+    for k, v in changes.items():
+        setattr(item, k, v)
+    session.flush()
+    audit.record_update(session, ctx, "due_diligence", item, before, metadata={"deal_id": str(deal.id)})
+    return item
+
+
+def add_negotiation(session: Session, ctx: RequestContext, deal: Deal, body: NegotiationIn) -> NegotiationEntry:
+    data = body.model_dump()
+    if data["occurred_at"] is None:
+        data.pop("occurred_at")
+    entry = NegotiationEntry(tenant_id=ctx.require_tenant(), deal_id=deal.id, recorded_by_id=ctx.user_id, **data)
+    session.add(entry)
+    if body.kind == "accepted" and body.amount is not None:
+        before = deal.negotiated_price
+        deal.negotiated_price = body.amount
+        audit.record(
+            session,
+            ctx,
+            "deal.negotiated_price_set",
+            "deal",
+            deal.id,
+            changes={"negotiated_price": {"from": before, "to": body.amount}},
+        )
+    session.flush()
+    audit.record(session, ctx, "deal.negotiation_recorded", "deal", deal.id, metadata=body.model_dump(mode="json"))
+    return entry
+
+
+def create_agreement(session: Session, ctx: RequestContext, deal: Deal, body: AgreementIn) -> Agreement:
+    agreement = Agreement(tenant_id=ctx.require_tenant(), deal_id=deal.id, created_by_id=ctx.user_id, **body.model_dump())
+    session.add(agreement)
+    session.flush()
+    audit.record(
+        session,
+        ctx,
+        "agreement.created",
+        "agreement",
+        agreement.id,
+        changes=audit.snapshot(agreement),
+        metadata={"deal_id": str(deal.id)},
+    )
+    return agreement
+
+
+def update_agreement(
+    session: Session, ctx: RequestContext, deal: Deal, agreement_id: uuid.UUID, body: AgreementUpdate
+) -> Agreement:
+    agreement = _get_deal_child(session, Agreement, agreement_id, deal, ctx, "Agreement")
+    before = audit.snapshot(agreement)
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(agreement, k, v)
+    session.flush()
+    audit.record_update(session, ctx, "agreement", agreement, before, metadata={"deal_id": str(deal.id)})
+    return agreement
+
+
+def _reassign_deals_branch(cascade: BranchCascadeContext) -> int:
+    deals = cascade.session.scalars(
+        select(Deal).where(Deal.tenant_id == cascade.tenant_id, Deal.property_id == cascade.property_id)
+    ).all()
+    changed = 0
+    for deal in deals:
+        changed += move_to_branch(cascade.session, cascade.ctx, deal, cascade.branch_id, "deal")
+    cascade.deal_ids.extend(deal.id for deal in deals)
+    return changed
+
+
+register_branch_cascade(_reassign_deals_branch, order=10)

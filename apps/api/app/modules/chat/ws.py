@@ -27,18 +27,71 @@ class ChatHub:
         self._listener_task: asyncio.Task | None = None
         self._redis_pub = None
 
+    def _sync_redis(self):
+        if get_settings().queue_backend != "redis":
+            return None
+        try:
+            import redis as sync_redis
+
+            return sync_redis.from_url(get_settings().redis_url, decode_responses=True)
+        except Exception:
+            return None
+
+    async def _async_redis(self):
+        if get_settings().queue_backend != "redis":
+            return None
+        try:
+            import redis.asyncio as aioredis
+
+            return aioredis.from_url(get_settings().redis_url, decode_responses=True)
+        except Exception:
+            return None
+
     def is_online(self, tenant_id: uuid.UUID, user_id: uuid.UUID) -> bool:
-        return bool(self._connections.get((str(tenant_id), str(user_id))))
+        if self._connections.get((str(tenant_id), str(user_id))):
+            return True
+        client = self._sync_redis()
+        if client is None:
+            return False
+        try:
+            val = client.get(f"chat:online:{tenant_id}:{user_id}")
+            return bool(val and int(val) > 0)
+        except Exception:
+            return False
+        finally:
+            client.close()
 
     def online_user_ids(self, tenant_id: uuid.UUID) -> set[str]:
         tid = str(tenant_id)
-        return {uid for (t, uid), conns in self._connections.items() if t == tid and conns}
+        local = {uid for (t, uid), conns in self._connections.items() if t == tid and conns}
+        client = self._sync_redis()
+        if client is None:
+            return local
+        try:
+            prefix = f"chat:online:{tid}:"
+            remote = {key[len(prefix) :] for key in client.scan_iter(match=f"{prefix}*")}
+            return local | remote
+        except Exception:
+            return local
+        finally:
+            client.close()
 
     async def register(self, tenant_id: uuid.UUID, user_id: uuid.UUID, ws: WebSocket) -> None:
         key = (str(tenant_id), str(user_id))
         was_online = bool(self._connections.get(key))
         self._connections[key].add(ws)
         self._ensure_listener()
+        r_client = await self._async_redis()
+        if r_client is not None:
+            try:
+                rkey = f"chat:online:{tenant_id}:{user_id}"
+                count = await r_client.incr(rkey)
+                await r_client.expire(rkey, 3600)
+                was_online = count > 1
+            except Exception:
+                pass
+            finally:
+                await r_client.aclose()
         if not was_online:
             await self.broadcast_tenant(
                 tenant_id,
@@ -52,10 +105,25 @@ class ChatHub:
             conns.discard(ws)
             if not conns:
                 self._connections.pop(key, None)
-                await self.broadcast_tenant(
-                    tenant_id,
-                    {"type": "presence", "user_id": str(user_id), "is_online": False},
-                )
+                still_online = False
+                r_client = await self._async_redis()
+                if r_client is not None:
+                    try:
+                        rkey = f"chat:online:{tenant_id}:{user_id}"
+                        remaining = await r_client.decr(rkey)
+                        if remaining <= 0:
+                            await r_client.delete(rkey)
+                        else:
+                            still_online = True
+                    except Exception:
+                        pass
+                    finally:
+                        await r_client.aclose()
+                if not still_online:
+                    await self.broadcast_tenant(
+                        tenant_id,
+                        {"type": "presence", "user_id": str(user_id), "is_online": False},
+                    )
 
     def _ensure_listener(self) -> None:
         if self._listener_task is not None and not self._listener_task.done():

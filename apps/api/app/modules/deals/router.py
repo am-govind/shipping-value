@@ -97,7 +97,6 @@ def list_deals(
     if property_id:
         stmt = stmt.where(Deal.property_id == property_id)
     if assignee_id:
-        stmt = stmt.where(Deal.id.in_(select(DealAssignment.deal_id).where(DealAssignment.user_id == assignee_id)))
         stmt = stmt.where(
             or_(
                 Deal.created_by_id == assignee_id,
@@ -126,23 +125,7 @@ def get_deal(deal_id: uuid.UUID, db: DB, ctx=requires(P.DEAL_READ)):
 
 @router.patch("/{deal_id}", response_model=DealOut)
 def update_deal(deal_id: uuid.UUID, body: DealUpdate, db: DB, ctx=requires(P.DEAL_WRITE)):
-    deal = get_visible_deal(db, deal_id, ctx)
-    before = audit.snapshot(deal)
-    changes = body.model_dump(exclude_unset=True)
-    if "next_action_assignee_id" in changes and changes["next_action_assignee_id"] != deal.next_action_assignee_id:
-        ctx.forbid_system_admin("assign deal actions")
-    if changes.get("next_action_assignee_id"):
-        _require_member(db, ctx.tenant_id, changes["next_action_assignee_id"])
-    for k, v in changes.items():
-        setattr(deal, k, v)
-    db.flush()
-    audit.record_update(db, ctx, "deal", deal, before)
-    return deal
-
-
-def _require_member(db, tenant_id, user_id):
-    if db.scalar(select(TenantMembership.id).where(TenantMembership.tenant_id == tenant_id, TenantMembership.user_id == user_id)) is None:
-        raise NotFound("User is not a member of this tenant")
+    return service.update_deal(db, ctx, get_visible_deal(db, deal_id, ctx), body)
 
 
 # ---- Stages ----
@@ -204,29 +187,12 @@ def list_assignments(deal_id: uuid.UUID, db: DB, ctx=requires(P.DEAL_READ)):
 
 @router.post("/{deal_id}/assignments", response_model=DealAssignmentOut, status_code=201)
 def add_assignment(deal_id: uuid.UUID, body: AssignmentIn, db: DB, ctx=requires(P.DEAL_ASSIGN)):
-    ctx.forbid_system_admin("assign deal team members")
-    deal = get_visible_deal(db, deal_id, ctx)
-    _require_member(db, ctx.tenant_id, body.user_id)
-    existing = next((a for a in deal.assignments if a.user_id == body.user_id), None)
-    if existing:
-        existing.role = body.role
-        return existing
-    a = DealAssignment(deal_id=deal.id, user_id=body.user_id, role=body.role)
-    db.add(a)
-    db.flush()
-    audit.record(db, ctx, "deal.assigned", "deal", deal.id, metadata=body.model_dump(mode="json"))
-    return a
+    return service.add_assignment(db, ctx, get_visible_deal(db, deal_id, ctx), body.user_id, body.role)
 
 
 @router.delete("/{deal_id}/assignments/{user_id}", status_code=204)
 def remove_assignment(deal_id: uuid.UUID, user_id: uuid.UUID, db: DB, ctx=requires(P.DEAL_ASSIGN)):
-    ctx.forbid_system_admin("remove deal team assignments")
-    deal = get_visible_deal(db, deal_id, ctx)
-    a = next((a for a in deal.assignments if a.user_id == user_id), None)
-    if a is None:
-        raise NotFound("Assignment not found")
-    db.delete(a)
-    audit.record(db, ctx, "deal.unassigned", "deal", deal.id, metadata={"user_id": str(user_id)})
+    service.remove_assignment(db, ctx, get_visible_deal(db, deal_id, ctx), user_id)
 
 
 # ---- Ownership snapshots ----
@@ -264,37 +230,12 @@ def dd_summary(deal_id: uuid.UUID, db: DB, ctx=requires(P.DEAL_READ)):
 
 @router.post("/{deal_id}/due-diligence", response_model=DDItemOut, status_code=201)
 def create_dd(deal_id: uuid.UUID, body: DDItemIn, db: DB, ctx=requires(P.DEAL_WRITE)):
-    deal = get_visible_deal(db, deal_id, ctx)
-    if body.assignee_id:
-        _require_member(db, ctx.tenant_id, body.assignee_id)
-    item = DueDiligenceItem(tenant_id=ctx.tenant_id, deal_id=deal.id, created_by_id=ctx.user_id, **body.model_dump())
-    db.add(item)
-    db.flush()
-    audit.record(db, ctx, "due_diligence.created", "deal", deal.id, metadata={"item_id": str(item.id), **body.model_dump(mode="json")})
-    return item
+    return service.create_dd_item(db, ctx, get_visible_deal(db, deal_id, ctx), body)
 
 
 @router.patch("/{deal_id}/due-diligence/{item_id}", response_model=DDItemOut)
 def update_dd(deal_id: uuid.UUID, item_id: uuid.UUID, body: DDItemUpdate, db: DB, ctx=requires(P.DEAL_READ)):
-    deal = get_visible_deal(db, deal_id, ctx)
-    item = db.get(DueDiligenceItem, item_id)
-    if item is None or item.deal_id != deal.id:
-        raise NotFound("Due-diligence item not found")
-    changes = body.model_dump(exclude_unset=True)
-    if "status" in changes and changes["status"] in ("clear", "issue_found", "waived"):
-        ctx.require(P.DUE_DILIGENCE_REVIEW)
-        item.reviewer_id = ctx.user_id
-        item.reviewed_at = utcnow()
-    else:
-        ctx.require(P.DEAL_WRITE)
-    if changes.get("document_ids") is not None:
-        changes["document_ids"] = [str(d) for d in changes["document_ids"]]
-    before = audit.snapshot(item)
-    for k, v in changes.items():
-        setattr(item, k, v)
-    db.flush()
-    audit.record_update(db, ctx, "due_diligence", item, before, metadata={"deal_id": str(deal.id)})
-    return item
+    return service.update_dd_item(db, ctx, get_visible_deal(db, deal_id, ctx), item_id, body)
 
 
 # ---- Negotiation and agreements ----
@@ -308,19 +249,7 @@ def list_negotiations(deal_id: uuid.UUID, db: DB, ctx=requires(P.DEAL_READ)):
 
 @router.post("/{deal_id}/negotiations", response_model=NegotiationOut, status_code=201)
 def add_negotiation(deal_id: uuid.UUID, body: NegotiationIn, db: DB, ctx=requires(P.DEAL_WRITE)):
-    deal = get_visible_deal(db, deal_id, ctx)
-    data = body.model_dump()
-    if data["occurred_at"] is None:
-        data.pop("occurred_at")
-    entry = NegotiationEntry(tenant_id=ctx.tenant_id, deal_id=deal.id, recorded_by_id=ctx.user_id, **data)
-    db.add(entry)
-    if body.kind == "accepted" and body.amount is not None:
-        before = deal.negotiated_price
-        deal.negotiated_price = body.amount
-        audit.record(db, ctx, "deal.negotiated_price_set", "deal", deal.id, changes={"negotiated_price": {"from": before, "to": body.amount}})
-    db.flush()
-    audit.record(db, ctx, "deal.negotiation_recorded", "deal", deal.id, metadata=body.model_dump(mode="json"))
-    return entry
+    return service.add_negotiation(db, ctx, get_visible_deal(db, deal_id, ctx), body)
 
 
 @router.get("/{deal_id}/agreements", response_model=list[AgreementOut])
@@ -331,26 +260,12 @@ def list_agreements(deal_id: uuid.UUID, db: DB, ctx=requires(P.DEAL_READ)):
 
 @router.post("/{deal_id}/agreements", response_model=AgreementOut, status_code=201)
 def create_agreement(deal_id: uuid.UUID, body: AgreementIn, db: DB, ctx=requires(P.DEAL_WRITE)):
-    deal = get_visible_deal(db, deal_id, ctx)
-    a = Agreement(tenant_id=ctx.tenant_id, deal_id=deal.id, created_by_id=ctx.user_id, **body.model_dump())
-    db.add(a)
-    db.flush()
-    audit.record(db, ctx, "agreement.created", "agreement", a.id, changes=audit.snapshot(a), metadata={"deal_id": str(deal.id)})
-    return a
+    return service.create_agreement(db, ctx, get_visible_deal(db, deal_id, ctx), body)
 
 
 @router.patch("/{deal_id}/agreements/{agreement_id}", response_model=AgreementOut)
 def update_agreement(deal_id: uuid.UUID, agreement_id: uuid.UUID, body: AgreementUpdate, db: DB, ctx=requires(P.DEAL_WRITE)):
-    deal = get_visible_deal(db, deal_id, ctx)
-    a = db.get(Agreement, agreement_id)
-    if a is None or a.deal_id != deal.id:
-        raise NotFound("Agreement not found")
-    before = audit.snapshot(a)
-    for k, v in body.model_dump(exclude_unset=True).items():
-        setattr(a, k, v)
-    db.flush()
-    audit.record_update(db, ctx, "agreement", a, before, metadata={"deal_id": str(deal.id)})
-    return a
+    return service.update_agreement(db, ctx, get_visible_deal(db, deal_id, ctx), agreement_id, body)
 
 
 @router.get("/{deal_id}/audit", response_model=list[dict])

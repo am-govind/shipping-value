@@ -7,13 +7,13 @@ import uuid
 from datetime import datetime
 
 from fastapi import UploadFile
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.context import RequestContext
 from app.core.db import utcnow
 from app.core.errors import DomainError, Forbidden, NotFound, ValidationFailed
-from app.core.storage import build_key, get_storage
+from app.core.storage import ObjectStorage, build_key, get_storage
 from app.modules.branches.models import Branch
 from app.modules.chat.models import ChatAttachment, ChatMessage, ChatRoom, ChatRoomMember
 from app.modules.chat.ws import hub
@@ -221,7 +221,19 @@ def _ensure_member_row(db: Session, tenant_id: uuid.UUID, room_id: uuid.UUID, us
 
 def _ensure_default_channels(db: Session, ctx: RequestContext, tenant_id: uuid.UUID) -> None:
     """Idempotently ensure #General and (if scoped) #<Branch> channels exist and include the viewer."""
-    now = utcnow()
+    existing = db.execute(
+        select(ChatRoom.kind, ChatRoom.name, ChatRoom.branch_id)
+        .join(ChatRoomMember, ChatRoomMember.room_id == ChatRoom.id)
+        .where(
+            ChatRoom.tenant_id == tenant_id,
+            ChatRoomMember.tenant_id == tenant_id,
+            ChatRoomMember.user_id == ctx.user_id,
+        )
+    ).all()
+    has_general = any(kind == "group" and name == "General" for kind, name, _ in existing)
+    has_branch = ctx.branch_id is None or any(kind == "branch" and bid == ctx.branch_id for kind, _, bid in existing)
+    if has_general and has_branch:
+        return
 
     general = db.scalar(
         select(ChatRoom).where(
@@ -486,17 +498,38 @@ def require_room_member(db: Session, tenant_id: uuid.UUID, room_id: uuid.UUID, u
     return room
 
 
-def list_messages(db: Session, ctx: RequestContext, room_id: uuid.UUID, limit: int = 80) -> list[dict]:
+def list_messages(
+    db: Session,
+    ctx: RequestContext,
+    room_id: uuid.UUID,
+    limit: int = 80,
+    before_id: uuid.UUID | None = None,
+) -> list[dict]:
     tenant_id = ctx.require_tenant()
     ctx.forbid_system_admin()
     require_room_member(db, tenant_id, room_id, ctx.user_id)
 
+    stmt = select(ChatMessage).where(ChatMessage.tenant_id == tenant_id, ChatMessage.room_id == room_id)
+    if before_id is not None:
+        cursor = db.scalar(
+            select(ChatMessage).where(
+                ChatMessage.id == before_id,
+                ChatMessage.tenant_id == tenant_id,
+                ChatMessage.room_id == room_id,
+            )
+        )
+        if cursor is None:
+            raise NotFound("Cursor message not found")
+        stmt = stmt.where(
+            or_(
+                ChatMessage.created_at < cursor.created_at,
+                and_(ChatMessage.created_at == cursor.created_at, ChatMessage.id < cursor.id),
+            )
+        )
+
     msgs = list(
         db.scalars(
-            select(ChatMessage)
-            .where(ChatMessage.tenant_id == tenant_id, ChatMessage.room_id == room_id)
-            .order_by(ChatMessage.created_at.desc())
-            .limit(min(max(limit, 1), 200))
+            stmt.order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc()).limit(min(max(limit, 1), 200))
         ).all()
     )
     msgs.reverse()
@@ -694,7 +727,15 @@ def send_message(db: Session, ctx: RequestContext, room_id: uuid.UUID, body: str
     return _publish_new_message(db, tenant_id=tenant_id, room_id=room_id, msg=msg, sender=sender, attachments=[])
 
 
-def send_attachment(db: Session, ctx: RequestContext, room_id: uuid.UUID, file: UploadFile, body: str = "") -> dict:
+def send_attachment(
+    db: Session,
+    ctx: RequestContext,
+    room_id: uuid.UUID,
+    file: UploadFile,
+    body: str = "",
+    *,
+    storage: ObjectStorage | None = None,
+) -> dict:
     tenant_id = ctx.require_tenant()
     ctx.forbid_system_admin()
     room = require_room_member(db, tenant_id, room_id, ctx.user_id)
@@ -717,7 +758,7 @@ def send_attachment(db: Session, ctx: RequestContext, room_id: uuid.UUID, file: 
             raise ValidationFailed("Only images (JPEG, PNG, WebP, GIF) and PDF files can be shared in chat")
 
     key = build_key(tenant_id, "chat", ctx.user_id, filename)
-    stored = get_storage().put(key, file.file, content_type)
+    stored = (storage or get_storage()).put(key, file.file, content_type)
 
     now = utcnow()
     caption = body.strip() or filename
