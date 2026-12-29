@@ -5,12 +5,12 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy import select
 
-from app.core.deps import DB, requires
+from app.core.deps import DB, StorageDep, requires
 from app.core.errors import NotFound
 from app.core.features import feature_gate
 from app.core.pagination import Page, PageParams, paginate
 from app.core.permissions import P
-from app.core.storage import get_storage, safe_filename
+from app.core.storage import safe_filename
 from app.core.tenancy import scoped
 from app.modules.audit import service as audit
 from app.modules.integrations.calendar import calendar_provider
@@ -27,7 +27,8 @@ from app.modules.site_visits.schemas import (
     VisitOut,
     VisitUpdate,
 )
-from app.modules.tasks.router import TaskCreate, TaskOut, create_task
+from app.modules.tasks.schemas import TaskCreate, TaskOut
+from app.modules.tasks.service import create_task
 
 router = APIRouter(
     prefix="/site-visits",
@@ -120,6 +121,7 @@ def add_note(visit_id: uuid.UUID, body: NoteIn, db: DB, ctx=requires(P.SITE_VISI
 def upload_media(
     visit_id: uuid.UUID,
     db: DB,
+    storage: StorageDep,
     file: UploadFile = File(...),
     caption: str | None = Form(None),
     latitude: float | None = Form(None),
@@ -132,17 +134,16 @@ def upload_media(
     return service.add_media(
         db, ctx, visit, stream=file.file, filename=safe_filename(file.filename or "media"),
         content_type=file.content_type or "application/octet-stream", caption=caption, latitude=latitude,
-        longitude=longitude, captured_at=captured_at, client_ref=client_ref,
+        longitude=longitude, captured_at=captured_at, client_ref=client_ref, storage=storage,
     )
 
 
 @router.get("/{visit_id}/media/{media_id}/file")
-def download_media(visit_id: uuid.UUID, media_id: uuid.UUID, db: DB, ctx=requires(P.SITE_VISIT_READ)):
+def download_media(visit_id: uuid.UUID, media_id: uuid.UUID, db: DB, storage: StorageDep, ctx=requires(P.SITE_VISIT_READ)):
     visit = service.get_visible_visit(db, visit_id, ctx)
     media = db.get(SiteVisitMedia, media_id)
     if media is None or media.visit_id != visit.id:
         raise NotFound("Media not found")
-    storage = get_storage()
     url = storage.presigned_get(media.storage_key, filename=media.filename, content_type=media.content_type)
     if url:
         return RedirectResponse(url, status_code=302)

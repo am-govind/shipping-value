@@ -21,7 +21,8 @@ from app.modules.site_visits import service as visits
 from app.modules.site_visits.models import SiteVisit, SiteVisitAttendee
 from app.modules.site_visits.schemas import CheckOutIn, GeoPoint, NoteIn, VisitCreate, VisitOut
 from app.modules.tasks.models import Task
-from app.modules.tasks.router import TaskCreate, TaskOut, TaskUpdate, create_task
+from app.modules.tasks.schemas import TaskCreate, TaskOut, TaskUpdate
+from app.modules.tasks.service import create_task
 
 router = APIRouter(
     prefix="/sync",

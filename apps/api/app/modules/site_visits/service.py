@@ -9,7 +9,7 @@ from app.core.context import RequestContext
 from app.core.db import utcnow
 from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.core.permissions import P
-from app.core.storage import build_key, get_storage
+from app.core.storage import ObjectStorage, build_key, get_storage
 from app.core.tenancy import get_scoped, scoped
 from app.modules.audit import service as audit
 from app.modules.deals.access import get_visible_deal
@@ -193,6 +193,7 @@ def add_note(session: Session, ctx: RequestContext, visit: SiteVisit, body: Note
 def add_media(
     session: Session, ctx: RequestContext, visit: SiteVisit, *, stream: BinaryIO, filename: str, content_type: str,
     caption: str | None, latitude: float | None, longitude: float | None, captured_at, client_ref: str | None,
+    storage: ObjectStorage | None = None,
 ) -> SiteVisitMedia:
     if client_ref:
         existing = session.scalar(select(SiteVisitMedia).where(SiteVisitMedia.visit_id == visit.id, SiteVisitMedia.client_ref == client_ref))
@@ -206,7 +207,7 @@ def add_media(
         kind = "audio"
     else:
         raise ValidationFailed("Only photos, videos and audio can be attached to site visits")
-    stored = get_storage().put(build_key(visit.tenant_id, "site-visits", visit.id, filename), stream, content_type)
+    stored = (storage or get_storage()).put(build_key(visit.tenant_id, "site-visits", visit.id, filename), stream, content_type)
     media = SiteVisitMedia(
         tenant_id=visit.tenant_id, visit_id=visit.id, kind=kind, storage_key=stored.key, filename=filename,
         content_type=content_type, size_bytes=stored.size_bytes, sha256=stored.sha256, caption=caption,
