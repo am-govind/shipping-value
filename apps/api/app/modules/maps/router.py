@@ -7,13 +7,13 @@ from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 
-from app.core.deps import DB, requires
+from app.core.deps import DB, StorageDep, requires
 from app.core.errors import NotFound, ValidationFailed
 from app.core.features import feature_gate
 from app.core.jobs import enqueue
 from app.core.permissions import P
 from app.core.schemas import DecimalStr, ORMModel
-from app.core.storage import build_key, get_storage, safe_filename
+from app.core.storage import build_key, safe_filename
 from app.core.tenancy import get_scoped
 from app.modules.audit import service as audit
 from app.modules.maps import service
@@ -142,6 +142,7 @@ def _geometry_out(gv: GeometryVersion, active_id: uuid.UUID | None) -> GeometryO
 def upload_map(
     property_id: uuid.UUID,
     db: DB,
+    storage: StorageDep,
     file: UploadFile = File(...),
     description: str | None = Form(None),
     deal_id: uuid.UUID | None = Form(None),
@@ -154,7 +155,7 @@ def upload_map(
     if kind is None:
         raise ValidationFailed("Unsupported map file type", details={"allowed": sorted(EXTENSION_KINDS)})
     upload_id = uuid.uuid4()
-    stored = get_storage().put(
+    stored = storage.put(
         build_key(ctx.tenant_id, "maps", upload_id, filename), file.file, file.content_type or "application/octet-stream"
     )
     upload = MapUpload(
@@ -181,10 +182,9 @@ def list_uploads(property_id: uuid.UUID, db: DB, ctx=requires(P.PROPERTY_READ)):
 
 
 @router.get("/map-uploads/{upload_id}/file")
-def download_upload(upload_id: uuid.UUID, db: DB, ctx=requires(P.PROPERTY_READ)):
+def download_upload(upload_id: uuid.UUID, db: DB, storage: StorageDep, ctx=requires(P.PROPERTY_READ)):
     upload = get_scoped(db, MapUpload, upload_id, ctx, label="Map upload")
     get_visible_property(db, upload.property_id, ctx)
-    storage = get_storage()
     url = storage.presigned_get(upload.storage_key, filename=upload.filename, content_type=upload.content_type)
     if url:
         return RedirectResponse(url, status_code=302)

@@ -4,8 +4,7 @@ import uuid
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.core.jobs import BackgroundJob, job_handler
-from app.core.storage import get_storage
+from app.core.jobs import BackgroundJob, job_handler, job_storage
 from app.modules.maps import service
 from app.modules.maps.geometry import geometry_from_geojson, geometry_from_kml
 from app.modules.maps.models import MapProcessingRun, MapUpload, NearbyFeature
@@ -29,7 +28,7 @@ def process_upload(session: Session, job: BackgroundJob) -> dict:
             session.commit()
             return {"status": run.status}
 
-        raw = get_storage().read_bytes(upload.storage_key)
+        raw = job_storage(session).read_bytes(upload.storage_key)
         if upload.file_kind == "geojson":
             geometries = geometry_from_geojson(json.loads(raw))
         else:

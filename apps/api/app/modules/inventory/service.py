@@ -12,6 +12,7 @@ from app.core.permissions import P
 from app.core.sequences import peek, take
 from app.core.tenancy import effective_branch_id, get_scoped, scoped
 from app.modules.audit import service as audit
+from app.modules.branches.cascade import BranchCascadeContext, move_to_branch, register_branch_cascade
 from app.modules.documents.models import Document
 from app.modules.inventory.models import SiteRecord, SiteRecordRevision
 from app.modules.maps.geometry import haversine_m
@@ -236,3 +237,23 @@ def reject(session: Session, ctx: RequestContext, record: SiteRecord, rev: SiteR
         record.approval_state = "rejected"
     audit.record(session, ctx, "inventory.revision_rejected", "site_record", record.id, metadata={"revision_id": str(rev.id), "note": note})
     return record
+
+
+def _reassign_inventory_branch(cascade: BranchCascadeContext) -> int:
+    changed = 0
+    site_records = cascade.session.scalars(
+        select(SiteRecord).where(SiteRecord.tenant_id == cascade.tenant_id, SiteRecord.property_id == cascade.property_id)
+    ).all()
+    for record in site_records:
+        changed += move_to_branch(cascade.session, cascade.ctx, record, cascade.branch_id, "site_record")
+        for revision in cascade.session.scalars(
+            select(SiteRecordRevision).where(
+                SiteRecordRevision.tenant_id == cascade.tenant_id,
+                SiteRecordRevision.site_record_id == record.id,
+            )
+        ).all():
+            changed += move_to_branch(cascade.session, cascade.ctx, revision, cascade.branch_id, "site_record_revision")
+    return changed
+
+
+register_branch_cascade(_reassign_inventory_branch, order=40)
