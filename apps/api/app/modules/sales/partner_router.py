@@ -15,7 +15,7 @@ from app.core.features import feature_gate
 from app.core.permissions import P
 from app.modules.audit import service as audit
 from app.modules.sales.models import Broker, BrokerCommission, Lead, Project, SalesUnit
-from app.modules.sales.router import _serialize_commissions
+from app.modules.sales.service import _serialize_commissions
 from app.modules.sales.schemas import (
     BrokerOut,
     CommissionOut,

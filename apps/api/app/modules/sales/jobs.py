@@ -3,16 +3,15 @@ import uuid
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.jobs import BackgroundJob, job_handler
+from app.core.jobs import BackgroundJob, job_handler, job_storage
 from app.core.db import utcnow
 from app.core.permissions import P
-from app.core.storage import get_storage
 from app.modules.audit import service as audit
 from app.modules.identity.models import MembershipRole, Role, RolePermission, TenantMembership, User
 from app.modules.notifications.service import notify
 from app.modules.sales.lead_import import import_leads_from_bytes
 from app.modules.sales.models import Booking, DemandNote, Lead, SalesUnit
-from app.modules.sales.router import expire_reservations
+from app.modules.sales.service import expire_reservations
 
 
 @job_handler("sales.expire_reservations")
@@ -116,7 +115,7 @@ def import_leads_job(session: Session, job: BackgroundJob) -> dict:
     filename = str(payload.get("filename") or "leads.csv")
     storage_key = str(payload["storage_key"])
 
-    raw = get_storage().read_bytes(storage_key)
+    raw = job_storage(session).read_bytes(storage_key)
     result = import_leads_from_bytes(
         session,
         tenant_id=tenant_id,
