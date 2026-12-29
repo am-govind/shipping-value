@@ -5,19 +5,29 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_auth_provider
-from app.core.config import get_settings
+from app.core.auth.provider import AuthProvider
+from app.core.container import AppContainer
 from app.core.context import RequestContext
-from app.core.db import SessionLocal, apply_tenant_guc
+from app.core.db import apply_tenant_guc
 from app.core.errors import Forbidden, Unauthorized
+from app.core.storage import ObjectStorage
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 CSRF_HEADER = "x-requested-with"
 CSRF_VALUE = "landcrm"
 
 
-def get_db() -> Iterator[Session]:
-    session = SessionLocal()
+def _require_container(request: Request) -> AppContainer:
+    container = getattr(request.app.state, "container", None)
+    if container is None:
+        raise RuntimeError("app.state.container is not initialized")
+    return container
+
+
+def get_db(request: Request) -> Iterator[Session]:
+    container = _require_container(request)
+    session = container.session_factory()
+    session.info["job_dispatcher"] = container.job_dispatcher
     try:
         yield session
         session.commit()
@@ -31,6 +41,20 @@ def get_db() -> Iterator[Session]:
 DB = Annotated[Session, Depends(get_db)]
 
 
+def get_storage_dep(request: Request) -> ObjectStorage:
+    return _require_container(request).storage
+
+
+StorageDep = Annotated[ObjectStorage, Depends(get_storage_dep)]
+
+
+def get_auth_dep(request: Request) -> AuthProvider:
+    return _require_container(request).auth_provider
+
+
+AuthDep = Annotated[AuthProvider, Depends(get_auth_dep)]
+
+
 def get_ctx(
     request: Request,
     db: DB,
@@ -40,7 +64,8 @@ def get_ctx(
     from app.modules.identity.service import build_context, upsert_user_from_claims
     from app.modules.identity.sessions import load_web_session
 
-    settings = get_settings()
+    container = _require_container(request)
+    settings = container.settings
     auth_header = request.headers.get("authorization", "")
     token: str | None = None
     via_cookie = False
@@ -50,7 +75,7 @@ def get_ctx(
     else:
         raw = request.cookies.get(settings.session_cookie_name)
         if raw:
-            _, token = load_web_session(db, raw)
+            _, token = load_web_session(db, raw, auth_provider=container.auth_provider)
             via_cookie = True
 
     if not token:
@@ -60,7 +85,7 @@ def get_ctx(
         if request.headers.get(CSRF_HEADER) != CSRF_VALUE:
             raise Forbidden("Missing CSRF header")
 
-    claims = get_auth_provider().validate_access_token(token)
+    claims = container.auth_provider.validate_access_token(token)
     user = upsert_user_from_claims(db, claims)
 
     # Plain links (downloads opened in a new tab) cannot send headers, so safe requests may pass ?_tenant=.

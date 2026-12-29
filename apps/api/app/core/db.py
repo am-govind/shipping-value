@@ -7,7 +7,11 @@ from sqlalchemy import JSON, DateTime, ForeignKey, Numeric, String, Uuid, create
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, declared_attr, mapped_column, sessionmaker
 
-from app.core.config import get_settings
+from functools import lru_cache
+
+from sqlalchemy.engine import Engine
+
+from app.core.config import Settings, get_settings
 
 JSONType = JSON().with_variant(JSONB(), "postgresql")
 MoneyType = Numeric(18, 2, asdecimal=True)
@@ -58,48 +62,67 @@ def short_str(length: int = 255):
     return String(length)
 
 
-_settings = get_settings()
-_connect_args = {"check_same_thread": False} if _settings.is_sqlite else {}
+def build_engine(settings: Settings | None = None) -> Engine:
+    resolved = settings or get_settings()
+    connect_args = {"check_same_thread": False} if resolved.is_sqlite else {}
+    if resolved.is_sqlite:
+        # SQLite does not support a connection pool; use StaticPool to avoid
+        # multi-thread access issues in tests and local development.
+        from sqlalchemy.pool import StaticPool
 
-if _settings.is_sqlite:
-    # SQLite does not support a connection pool; use NullPool to avoid
-    # multi-thread access issues in tests and local development.
-    from sqlalchemy.pool import StaticPool
+        eng = create_engine(
+            resolved.database_url,
+            connect_args=connect_args,
+            poolclass=StaticPool,
+            pool_pre_ping=True,
+            future=True,
+        )
 
-    engine = create_engine(
-        _settings.database_url,
-        connect_args=_connect_args,
-        poolclass=StaticPool,
-        pool_pre_ping=True,
-        future=True,
-    )
-else:
+        @event.listens_for(eng, "connect")
+        def _sqlite_fk_on(dbapi_conn, _):  # pragma: no cover - driver hook
+            cur = dbapi_conn.cursor()
+            cur.execute("PRAGMA foreign_keys=ON")
+            cur.close()
+
+        return eng
+
     # PostgreSQL: honour per-service pool budgets set via environment variables.
     # Layerbase free-tier cap is 20 connections per database.
     # Recommended split: api pool_size=5/max_overflow=5, worker pool_size=2/max_overflow=3.
-    engine = create_engine(
-        _settings.database_url,
+    return create_engine(
+        resolved.database_url,
         pool_pre_ping=True,
         future=True,
-        pool_size=_settings.db_pool_size,
-        max_overflow=_settings.db_max_overflow,
-        pool_timeout=_settings.db_pool_timeout,
+        pool_size=resolved.db_pool_size,
+        max_overflow=resolved.db_max_overflow,
+        pool_timeout=resolved.db_pool_timeout,
     )
 
-if _settings.is_sqlite:
 
-    @event.listens_for(engine, "connect")
-    def _sqlite_fk_on(dbapi_conn, _):  # pragma: no cover - driver hook
-        cur = dbapi_conn.cursor()
-        cur.execute("PRAGMA foreign_keys=ON")
-        cur.close()
+def build_session_factory(target_engine: Engine) -> sessionmaker[Session]:
+    return sessionmaker(bind=target_engine, autoflush=False, expire_on_commit=False, class_=Session)
 
 
-SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False, class_=Session)
+@lru_cache
+def _default_engine() -> Engine:
+    return build_engine()
+
+
+@lru_cache
+def _default_session_factory() -> sessionmaker[Session]:
+    return build_session_factory(_default_engine())
+
+
+def __getattr__(name: str):
+    if name == "engine":
+        return _default_engine()
+    if name == "SessionLocal":
+        return _default_session_factory()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def get_session() -> Iterator[Session]:
-    session = SessionLocal()
+    session = _default_session_factory()()
     try:
         yield session
         session.commit()

@@ -14,10 +14,11 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import ForeignKey, Integer, String, Text, Uuid, event, select
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.orm import Mapped, Session, mapped_column, sessionmaker
 
 from app.core.config import get_settings
 from app.core.db import Base, IdMixin, SessionLocal, TimestampMixin, utcnow
+from app.core.storage import ObjectStorage, get_storage
 
 log = logging.getLogger("landcrm.jobs")
 
@@ -62,8 +63,9 @@ def enqueue(session: Session, kind: str, payload: dict[str, Any], *, tenant_id: 
 @event.listens_for(Session, "after_commit")
 def _dispatch_after_commit(session: Session) -> None:
     ids = session.info.pop("pending_jobs", [])
+    dispatcher = session.info.get("job_dispatcher") or dispatch
     for job_id in ids:
-        dispatch(job_id)
+        dispatcher(job_id)
 
 
 @event.listens_for(Session, "after_rollback")
@@ -102,9 +104,21 @@ def load_handlers() -> None:
     import app.modules.sales.jobs  # noqa: F401
 
 
-def run_job(job_id: uuid.UUID) -> None:
+def job_storage(session: Session) -> ObjectStorage:
+    return session.info.get("storage") or get_storage()
+
+
+def run_job(
+    job_id: uuid.UUID,
+    *,
+    session_factory: sessionmaker[Session] | None = None,
+    storage: ObjectStorage | None = None,
+) -> None:
     load_handlers()
-    with SessionLocal() as session:
+    factory = session_factory or SessionLocal
+    with factory() as session:
+        if storage is not None:
+            session.info["storage"] = storage
         job = session.scalar(select(BackgroundJob).where(BackgroundJob.id == job_id).with_for_update(skip_locked=True))
         if job is None or job.status not in ("queued", "retrying"):
             return
