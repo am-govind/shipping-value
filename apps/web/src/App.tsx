@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { Layout } from "./components/Layout";
-import { useMe } from "./lib/auth";
+import { useCapabilities, useMe } from "./lib/auth";
 import { ChatProvider } from "./lib/chatSocket";
 import { applyDensity, loadUserPrefs } from "./lib/prefs";
 import { AdminPage } from "./pages/admin/AdminPage";
@@ -29,6 +29,7 @@ import { PartnerPortalPage } from "./pages/PartnerPortalPage";
 
 export function App() {
   const me = useMe();
+  const caps = useCapabilities();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -57,10 +58,7 @@ export function App() {
       </Routes>
     );
   }
-  const isPartnerOnly =
-    me.role_keys.includes("channel_partner") &&
-    !me.is_system_admin &&
-    !me.role_keys.includes("tenant_admin");
+  const isPartnerOnly = caps.isChannelPartnerOnly;
 
   return (
     <ChatProvider>

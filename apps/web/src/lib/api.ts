@@ -15,11 +15,8 @@ export async function getAccessToken(): Promise<string | null> {
 }
 
 export async function openAuthenticatedFile(url: string, filename?: string) {
-  const token = await getAccessToken();
-  if (!token) throw new Error("Sign in is required to download this file");
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  if (!response.ok) throw new Error(`Download failed (${response.status})`);
-  const blobUrl = URL.createObjectURL(await response.blob());
+  const blob = await api.http.fetchBlob(url);
+  const blobUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = blobUrl;
   if (filename) anchor.download = filename;

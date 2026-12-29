@@ -5,7 +5,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 
 import { getSavedAccounts, markAccountSignedOut, removeSavedAccount } from "../lib/accountStorage";
 import { api, getBranchId, setBranchId, setTenantId } from "../lib/api";
-import { useCan, useMe } from "../lib/auth";
+import { useCan, useCapabilities, useMe } from "../lib/auth";
 import { useWebAuth } from "../lib/webAuth";
 import { Badge, Input, Modal } from "./ui";
 
@@ -122,9 +122,10 @@ export function Layout() {
   const currentTenantName = platformTenants.data?.find((tenant) => tenant.id === me.tenant_id)?.name
     ?? me.memberships.find((membership) => membership.tenant_id === me.tenant_id)?.tenant_name;
 
-  const isSalesperson = me.role_keys.includes("salesperson");
-  const isBuilder = me.role_keys.includes("builder");
-  const isChannelPartner = me.role_keys.includes("channel_partner") && !me.is_system_admin && !me.role_keys.includes("tenant_admin");
+  const caps = useCapabilities();
+  const isSalesperson = caps.salesSurface === "inventory";
+  const isBuilder = caps.salesSurface === "projects";
+  const isChannelPartner = caps.isChannelPartnerOnly;
   const inTenantWorkspace = !!me.tenant_id;
 
   function toggleCollapsed() {
@@ -306,7 +307,7 @@ export function Layout() {
               {me.is_system_admin && !me.tenant_id ? "Platform" : currentTenantName ?? "Company"}
             </span>
 
-            {me.role_keys.includes("tenant_admin") && allowed(P.BRANCH_READ) && (
+            {caps.isTenantAdmin && allowed(P.BRANCH_READ) && (
               <select
                 className="topbar-select"
                 aria-label="Branch filter"
@@ -325,7 +326,7 @@ export function Layout() {
               </select>
             )}
 
-            {!me.role_keys.includes("tenant_admin") && me.branch_id && (
+            {!caps.isTenantAdmin && me.branch_id && (
               <span className="branch-badge">
                 {branches.data?.find((branch) => branch.id === me.branch_id)?.name || "Branch"}
               </span>

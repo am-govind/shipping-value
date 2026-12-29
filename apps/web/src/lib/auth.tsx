@@ -1,4 +1,4 @@
-import { can, type Me, type Permission } from "@landcrm/domain";
+import { can, capabilities, type Capabilities, type Me, type Permission } from "@landcrm/domain";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
@@ -259,6 +259,10 @@ export function useMe(): Me {
   const me = useContext(MeContext);
   if (!me) throw new Error("useMe outside MeProvider");
   return me;
+}
+
+export function useCapabilities(): Capabilities {
+  return capabilities(useMe());
 }
 
 export function useCan() {
