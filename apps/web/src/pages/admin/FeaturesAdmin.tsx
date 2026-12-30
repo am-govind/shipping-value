@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 
 import { Badge, Button, Card, Empty, Input, LoadingState, Select, Stat, Table, useAction } from "../../components/ui";
 import { api } from "../../lib/api";
+import { useMe } from "../../lib/auth";
 
 interface FeatureDefinition {
   key: string;
@@ -64,6 +65,13 @@ const FEATURE_CATALOG: FeatureDefinition[] = [
     defaultEnabled: true,
   },
   {
+    key: "whatsapp_automation",
+    name: "WhatsApp Automation & Billing",
+    category: "Sales & Portals",
+    description: "Enables Meta Cloud API 1:1 WhatsApp chat, templates, broadcasts, visual chatflows, and credit billing.",
+    defaultEnabled: true,
+  },
+  {
     key: "field_operations",
     name: "Field Ops (Visits, Inventory & Sync)",
     category: "GIS & Field Operations",
@@ -73,23 +81,26 @@ const FEATURE_CATALOG: FeatureDefinition[] = [
 ];
 
 export function FeaturesAdmin() {
+  const me = useMe();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const tenants = useQuery({ queryKey: ["admin-tenants"], queryFn: api.admin.tenants });
 
   const allTenants = tenants.data ?? [];
   const paramTenant = params.get("tenant") ?? "";
-  const [selectedTenantId, setSelectedTenantId] = useState(paramTenant);
+  const [selectedTenantId, setSelectedTenantId] = useState(paramTenant || me.tenant_id || "");
   const [search, setSearch] = useState("");
   const [stateFilter, setStateFilter] = useState<"all" | "on" | "off">("all");
 
   useEffect(() => {
     if (paramTenant && allTenants.some((t) => t.id === paramTenant)) {
       setSelectedTenantId(paramTenant);
+    } else if (me.tenant_id && allTenants.some((t) => t.id === me.tenant_id) && !paramTenant) {
+      setSelectedTenantId(me.tenant_id);
     } else if (!selectedTenantId && allTenants.length > 0) {
       setSelectedTenantId(allTenants[0]!.id);
     }
-  }, [paramTenant, allTenants, selectedTenantId]);
+  }, [paramTenant, me.tenant_id, allTenants, selectedTenantId]);
 
   const selectedTenant = allTenants.find((t) => t.id === selectedTenantId) ?? allTenants[0] ?? null;
 

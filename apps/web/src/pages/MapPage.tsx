@@ -121,24 +121,25 @@ export function MapPage() {
       setSuggestOpen(false);
       return;
     }
-    const controller = new AbortController();
+    let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&limit=6&q=${encodeURIComponent(q)}`,
-          { signal: controller.signal },
-        );
-        if (!res.ok) return;
-        const data = (await res.json()) as PlaceCandidate[];
+        const res = await api.maps.geocode(q);
+        if (cancelled) return;
+        const data: PlaceCandidate[] = res.candidates.map((c) => ({
+          display_name: c.label,
+          lat: String(c.lat),
+          lon: String(c.lon),
+        }));
         setSuggestions(data);
         setSuggestOpen(data.length > 0);
       } catch {
-        // Ignore aborted or transient autocomplete errors while typing
+        // Ignore transient autocomplete errors while typing
       }
     }, 350);
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
-      controller.abort();
     };
   }, [placeQuery]);
 
