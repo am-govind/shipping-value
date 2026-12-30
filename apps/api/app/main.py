@@ -16,6 +16,7 @@ from app.modules.documents.router import router as documents_router
 from app.modules.geography.router import router as geography_router
 from app.modules.identity.router import auth_router
 from app.modules.identity.router import router as identity_router
+from app.modules.integrations.router import router as integrations_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.maps.router import router as maps_router
 from app.modules.notifications.router import router as notifications_router
@@ -29,6 +30,7 @@ from app.modules.scoring.router import router as scoring_router
 from app.modules.site_visits.router import router as site_visits_router
 from app.modules.sync.router import router as sync_router
 from app.modules.tasks.router import router as tasks_router
+from app.modules.whatsapp.router import router as whatsapp_router
 from app.modules.workflows.router import router as workflows_router
 
 API_PREFIX = "/api/v1"
@@ -63,7 +65,7 @@ def create_app(container: AppContainer | None = None) -> FastAPI:
     for r in (
         identity_router, audit_router, branches_router, geography_router, owners_router, properties_router, workflows_router,
         deals_router, tasks_router, documents_router, maps_router, payments_router, site_visits_router,
-        inventory_router, scoring_router, reporting_router, sales_router, partner_router, notifications_router, chat_router, sync_router,
+        inventory_router, scoring_router, reporting_router, sales_router, partner_router, notifications_router, chat_router, sync_router, whatsapp_router, integrations_router,
     ):
         api.include_router(r)
     app.include_router(api)
