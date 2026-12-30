@@ -26,10 +26,14 @@ const ROUTE_LABELS: Record<string, string> = {
   map: "GIS Map",
   inventory: "Site Inventory",
   leads: "Leads",
+  "call-reports": "Call Reports",
   sales: "Project Sales",
   "site-visits": "Site Visits",
   tasks: "Tasks",
   messages: "Messages",
+  whatsapp: "WhatsApp Automation",
+  reports: "Reports",
+  integrations: "Integrations",
   partner: "Partner Portal",
   notifications: "Notifications",
   settings: "Settings",
@@ -47,18 +51,24 @@ function Icon({ d }: { d: string }) {
 
 const ICONS = {
   dashboard: <Icon d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z" />,
+  reports: <Icon d="M18 20V10M12 20V4M6 20v-6" />,
+  integrations: <Icon d="M12 2v6M8 4v4M16 4v4M5 8h14v3a7 7 0 0 1-14 0V8zM12 18v4" />,
   deals: <Icon d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />,
   properties: <Icon d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   owners: <Icon d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm14 14v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />,
+  leads: <Icon d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M20 8v6 M23 11h-6" />,
+  calls: <Icon d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />,
   map: <Icon d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4zm7-4v16m8-12v16" />,
   inventory: <Icon d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />,
   sales: <Icon d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />,
   visits: <Icon d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z M12 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />,
   tasks: <Icon d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />,
   messages: <Icon d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
+  whatsapp: <Icon d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21 M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1" />,
   notifications: <Icon d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0" />,
   help: <Icon d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01" />,
   admin: <Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />,
+  settings: <Icon d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />,
   search: <Icon d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm10 2-4.35-4.35" />,
   menu: <Icon d="M3 12h18M3 6h18M3 18h18" />,
   chevronLeft: <Icon d="M15 18l-6-6 6-6" />,
@@ -102,6 +112,7 @@ export function Layout() {
     enabled: !!me.tenant_id,
   });
   const messagingEnabled = me.features?.messaging !== false;
+  const whatsappEnabled = me.features?.whatsapp_automation !== false;
   const partnerEnabled = me.features?.partner_portal !== false;
   const salesEnabled = me.features?.project_sales !== false;
   const gisEnabled = me.features?.gis_maps !== false;
@@ -147,6 +158,7 @@ export function Layout() {
   const coreNav: NavItem[] = [
     { to: "/partner", label: "Partner Portal", icon: ICONS.sales, show: inTenantWorkspace && isChannelPartner && allowed(P.PARTNER_PORTAL) && partnerEnabled },
     { to: "/", label: "Dashboard", end: true, icon: ICONS.dashboard, show: inTenantWorkspace && !isChannelPartner && (allowed(P.REPORT_READ) || isSalesperson) },
+    { to: "/reports", label: "Reports", icon: ICONS.reports, show: inTenantWorkspace && allowed(P.REPORT_READ) },
     { to: "/deals", label: "Deals", icon: ICONS.deals, show: inTenantWorkspace && (allowed(P.DEAL_READ) || isSalesperson) },
     { to: "/properties", label: "Properties", icon: ICONS.properties, show: inTenantWorkspace && allowed(P.PROPERTY_READ) },
     { to: "/owners", label: "Owners", icon: ICONS.owners, show: inTenantWorkspace && allowed(P.OWNER_READ) && !isSalesperson },
@@ -154,21 +166,53 @@ export function Layout() {
   ];
 
   const opsNav: NavItem[] = [
-    { to: "/leads", label: "Leads", icon: ICONS.owners, show: inTenantWorkspace && allowed(P.SALES_READ) && salesEnabled },
+    { to: "/leads", label: "Leads", icon: ICONS.leads, show: inTenantWorkspace && allowed(P.SALES_READ) && salesEnabled },
+    { to: "/whatsapp", label: "WhatsApp", icon: ICONS.whatsapp, show: inTenantWorkspace && allowed(P.WHATSAPP_READ) && whatsappEnabled },
+    { to: "/call-reports", label: "Call Reports", icon: ICONS.calls, show: inTenantWorkspace && allowed(P.SALES_READ) && salesEnabled },
+    { to: "/integrations", label: "Integrations", icon: ICONS.integrations, show: inTenantWorkspace && allowed(P.SALES_READ) },
     { to: "/sales", label: isSalesperson ? "Inventory" : isBuilder ? "Projects" : "Project sales", icon: ICONS.sales, show: inTenantWorkspace && salesEnabled && ((allowed(P.SALES_READ) && (isSalesperson || !isBuilder)) || isBuilder) },
-    { to: "/inventory", label: "Site inventory", icon: ICONS.inventory, show: inTenantWorkspace && allowed(P.INVENTORY_READ) && fieldOpsEnabled },
-    { to: "/site-visits", label: "Site visits", icon: ICONS.visits, show: inTenantWorkspace && allowed(P.SITE_VISIT_READ) && fieldOpsEnabled },
     { to: "/tasks", label: "Tasks", icon: ICONS.tasks, show: inTenantWorkspace && allowed(P.TASK_READ) },
+    { to: "/site-visits", label: "Site visits", icon: ICONS.visits, show: inTenantWorkspace && allowed(P.SITE_VISIT_READ) && fieldOpsEnabled },
+    { to: "/inventory", label: "Site inventory", icon: ICONS.inventory, show: inTenantWorkspace && allowed(P.INVENTORY_READ) && fieldOpsEnabled },
   ];
 
   const isAdmin = [P.USER_MANAGE, P.ROLE_MANAGE, P.WORKFLOW_CONFIGURE, P.DOCUMENT_CONFIGURE, P.SCORING_CONFIGURE, P.AUDIT_READ].some(allowed);
   const sysNav: NavItem[] = [
-    { to: "/messages", label: "Messages", icon: ICONS.messages, badge: chatUnreadTotal, show: inTenantWorkspace && !me.is_system_admin && allowed(P.CHAT_READ) && messagingEnabled },
     { to: "/notifications", label: "Notifications", icon: ICONS.notifications, badge: unread.data?.total ?? 0, show: inTenantWorkspace },
+    { to: "/messages", label: "Messages", icon: ICONS.messages, badge: chatUnreadTotal, show: inTenantWorkspace && !me.is_system_admin && allowed(P.CHAT_READ) && messagingEnabled },
     { to: "/admin", label: "Administration", icon: ICONS.admin, show: isAdmin && !isSalesperson && !isBuilder },
+    { to: "/settings", label: "Settings", icon: ICONS.settings, show: true },
     { to: "/faq", label: "FAQ", icon: ICONS.help, show: true },
-    { to: "/settings", label: "Settings", icon: ICONS.admin, show: true },
   ];
+
+  const isWhatsAppSection = location.pathname === "/whatsapp" || location.pathname.startsWith("/whatsapp/");
+  const isReportsSection = location.pathname === "/reports" || location.pathname.startsWith("/reports/");
+  const reportsNav: NavItem[] = [
+    { to: "/", label: "Back to Main Menu", end: true, icon: ICONS.chevronLeft, show: true },
+    { to: "/reports", label: "Overview", end: true, icon: ICONS.dashboard, show: allowed(P.REPORT_READ) },
+    { to: "/reports/stages", label: "Stage Analysis", icon: ICONS.inventory, show: allowed(P.REPORT_READ) },
+    { to: "/reports/sources", label: "Source Quality", icon: ICONS.reports, show: allowed(P.REPORT_READ) },
+    { to: "/reports/team", label: "Team Performance", icon: ICONS.owners, show: allowed(P.REPORT_READ) },
+    { to: "/reports/funnel", label: "Lead Funnel", icon: ICONS.leads, show: allowed(P.REPORT_READ) },
+    { to: "/reports/company", label: "Company Snapshot", icon: ICONS.deals, show: allowed(P.REPORT_READ) },
+  ];
+  const whatsappNav: NavItem[] = [
+    { to: "/", label: "Back to Main Menu", end: true, icon: ICONS.chevronLeft, show: true },
+    { to: "/whatsapp", label: "Overview", end: true, icon: ICONS.dashboard, show: allowed(P.WHATSAPP_READ) },
+    { to: "/whatsapp/chat", label: "Chat", icon: ICONS.messages, show: allowed(P.WHATSAPP_READ) },
+    { to: "/whatsapp/templates", label: "Templates", icon: ICONS.deals, show: allowed(P.WHATSAPP_READ) },
+    { to: "/whatsapp/broadcast", label: "Broadcast", icon: ICONS.notifications, show: allowed(P.WHATSAPP_READ) },
+    { to: "/whatsapp/automations", label: "Automations", icon: ICONS.tasks, show: allowed(P.WHATSAPP_READ) },
+    { to: "/whatsapp/profile", label: "Profile", icon: ICONS.owners, show: allowed(P.WHATSAPP_ADMIN) },
+    { to: "/whatsapp/billing", label: "Billing", icon: ICONS.sales, show: allowed(P.WHATSAPP_READ) },
+    { to: "/whatsapp/transactions", label: "Transactions", icon: ICONS.inventory, show: allowed(P.WHATSAPP_READ) },
+    { to: "/whatsapp/api-docs", label: "API Docs", icon: ICONS.admin, show: allowed(P.WHATSAPP_READ) },
+  ];
+  const activeSubNav = isWhatsAppSection
+    ? { title: "WhatsApp Suite", items: whatsappNav.filter((n) => n.show) }
+    : isReportsSection
+      ? { title: "Reports", items: reportsNav.filter((n) => n.show) }
+      : null;
 
   const allVisibleNav = useMemo(
     () => [...coreNav, ...opsNav, ...sysNav].filter((n) => n.show),
@@ -231,7 +275,26 @@ export function Layout() {
         </div>
 
         <nav className="sidebar-nav-scroll">
-          {coreNav.some((n) => n.show) && (
+          {activeSubNav ? (
+            <div className="nav-group">
+              <div className="nav-group-label">{activeSubNav.title}</div>
+              {activeSubNav.items.map((n, idx) => (
+                <NavLink
+                  key={n.to + idx}
+                  to={n.to}
+                  end={n.end}
+                  className={({ isActive }) => `nav-item ${idx > 0 && isActive ? "active" : ""}`}
+                  style={idx === 0 ? { marginBottom: "8px", borderBottom: "1px solid var(--border)", paddingBottom: "10px", fontWeight: 600 } : undefined}
+                  title={n.label}
+                >
+                  <span className="nav-item-icon">{n.icon}</span>
+                  <span className="nav-item-label">{n.label}</span>
+                </NavLink>
+              ))}
+            </div>
+          ) : (
+            <>
+              {coreNav.some((n) => n.show) && (
             <div className="nav-group">
               <div className="nav-group-label">Workspace</div>
               {coreNav.filter((n) => n.show).map((n) => (
@@ -270,6 +333,8 @@ export function Layout() {
                 </NavLink>
               ))}
             </div>
+          )}
+            </>
           )}
         </nav>
 

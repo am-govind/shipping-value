@@ -13,6 +13,8 @@ import { DealsPage } from "./pages/deals/DealsPage";
 import { InventoryPage } from "./pages/inventory/InventoryPage";
 import { SiteDetailPage } from "./pages/inventory/SiteDetailPage";
 import { LeadsPage } from "./pages/LeadsPage";
+import { LeadDetailPage } from "./pages/LeadDetailPage";
+import { CallReportsPage } from "./pages/CallReportsPage";
 import { MapPage } from "./pages/MapPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { OwnersPage } from "./pages/OwnersPage";
@@ -26,6 +28,17 @@ import { NoTenantPage } from "./pages/NoTenantPage";
 import { FaqPage } from "./pages/FaqPage";
 import { MessagesPage } from "./pages/MessagesPage";
 import { PartnerPortalPage } from "./pages/PartnerPortalPage";
+import { IntegrationsPage } from "./pages/IntegrationsPage";
+import { ReportsPage } from "./pages/reports/ReportsPage";
+import { WhatsAppShell } from "./pages/whatsapp/WhatsAppShell";
+import { OverviewPage as WhatsAppOverviewPage } from "./pages/whatsapp/OverviewPage";
+import { WhatsAppChatPage } from "./pages/whatsapp/WhatsAppChatPage";
+import { TemplatesPage as WhatsAppTemplatesPage } from "./pages/whatsapp/TemplatesPage";
+import { BroadcastsPage as WhatsAppBroadcastsPage } from "./pages/whatsapp/BroadcastsPage";
+import { NewBroadcastPage as WhatsAppNewBroadcastPage } from "./pages/whatsapp/NewBroadcastPage";
+import { AutomationsPage as WhatsAppAutomationsPage } from "./pages/whatsapp/AutomationsPage";
+import { FlowBuilderPage as WhatsAppFlowBuilderPage } from "./pages/whatsapp/FlowBuilderPage";
+import { ApiDocsPage, BillingPage, ProfilePage, TransactionsPage } from "./pages/whatsapp/BillingAndAdminPages";
 
 export function App() {
   const me = useMe();
@@ -74,11 +87,29 @@ export function App() {
           <Route path="map" element={<MapPage />} />
           <Route path="inventory" element={<InventoryPage />} />
           <Route path="leads" element={<LeadsPage />} />
+          <Route path="leads/:leadId" element={<LeadDetailPage />} />
+          <Route path="call-reports" element={<CallReportsPage />} />
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="reports/:section" element={<ReportsPage />} />
+          <Route path="integrations" element={<IntegrationsPage />} />
           <Route path="sales" element={<SalesPage />} />
           <Route path="inventory/:id" element={<SiteDetailPage />} />
           <Route path="site-visits" element={<SiteVisitsPage />} />
           <Route path="tasks" element={<TasksPage />} />
           <Route path="messages" element={<MessagesPage />} />
+          <Route path="whatsapp" element={<WhatsAppShell />}>
+            <Route index element={<WhatsAppOverviewPage />} />
+            <Route path="chat" element={<WhatsAppChatPage />} />
+            <Route path="templates" element={<WhatsAppTemplatesPage />} />
+            <Route path="broadcast" element={<WhatsAppBroadcastsPage />} />
+            <Route path="broadcast/new" element={<WhatsAppNewBroadcastPage />} />
+            <Route path="automations" element={<WhatsAppAutomationsPage />} />
+            <Route path="automations/:flowId" element={<WhatsAppFlowBuilderPage />} />
+            <Route path="profile" element={<ProfilePage />} />
+            <Route path="billing" element={<BillingPage />} />
+            <Route path="transactions" element={<TransactionsPage />} />
+            <Route path="api-docs" element={<ApiDocsPage />} />
+          </Route>
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="faq" element={<FaqPage />} />
