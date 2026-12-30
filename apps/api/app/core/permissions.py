@@ -74,6 +74,9 @@ class P(StrEnum):
     CHAT_WRITE = "chat.write"
     PARTNER_PORTAL = "partner.portal"
     PARTNER_MANAGE = "partner.manage"
+    WHATSAPP_READ = "whatsapp.read"
+    WHATSAPP_WRITE = "whatsapp.write"
+    WHATSAPP_ADMIN = "whatsapp.admin"
 
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(p.value for p in P)
@@ -96,7 +99,7 @@ DEFAULT_ROLES: dict[str, dict] = {
         "permissions": _READ_CORE | {
             P.PROPERTY_READ_ALL, P.PROPERTY_DELETE_REQUEST, P.PROPERTY_DELETE_REVIEW, P.DEAL_READ_ALL, P.DEAL_WRITE, P.SALES_WRITE, P.SALES_APPROVE, P.INVENTORY_WRITE,
             P.INVENTORY_ASSIGN, P.SITE_VISIT_WRITE, P.TASK_WRITE, P.PAYMENT_READ, P.PAYMENT_WRITE,
-            P.PAYMENT_APPROVE, P.BILLING_WRITE, P.BRANCH_READ, P.PARTNER_MANAGE,
+            P.PAYMENT_APPROVE, P.BILLING_WRITE, P.BRANCH_READ, P.PARTNER_MANAGE, P.WHATSAPP_READ, P.WHATSAPP_WRITE,
         },
     },
     "channel_partner": {
@@ -107,7 +110,7 @@ DEFAULT_ROLES: dict[str, dict] = {
     "salesperson": {
         "name": "Salesperson",
         "description": "Branch sales executive; sees and manages only their own deals, site visits, tasks, and assigned units.",
-        "permissions": {P.PROPERTY_READ, P.PROPERTY_DELETE_REQUEST, P.SALES_READ, P.SALES_WRITE, P.DEAL_READ, P.DEAL_WRITE, P.INVENTORY_READ, P.SITE_VISIT_WRITE, P.TASK_READ, P.TASK_WRITE, P.BRANCH_READ, P.CHAT_READ, P.CHAT_WRITE},
+        "permissions": {P.PROPERTY_READ, P.PROPERTY_DELETE_REQUEST, P.SALES_READ, P.SALES_WRITE, P.DEAL_READ, P.DEAL_WRITE, P.INVENTORY_READ, P.SITE_VISIT_WRITE, P.TASK_READ, P.TASK_WRITE, P.BRANCH_READ, P.CHAT_READ, P.CHAT_WRITE, P.WHATSAPP_READ, P.WHATSAPP_WRITE},
     },
     "accounts": {
         "name": "Accounts / Finance",
@@ -129,7 +132,7 @@ DEFAULT_ROLES: dict[str, dict] = {
         "permissions": _READ_CORE | {
             P.PROPERTY_READ_ALL, P.PROPERTY_DELETE_REQUEST, P.PROPERTY_DELETE_REVIEW, P.PROPERTY_DELETE_APPROVE, P.DEAL_READ_ALL, P.AUDIT_READ, P.DEAL_STAGE_SKIP, P.DEAL_ACTIVE_OVERRIDE,
             P.DEAL_CHECKLIST_BYPASS, P.DEAL_STAGE_MOVE, P.DEAL_ASSIGN, P.PROPERTY_ASSIGN, P.PAYMENT_APPROVE,
-            P.INVENTORY_APPROVE, P.DOCUMENT_SENSITIVE_READ, P.SALES_APPROVE, P.BILLING_WRITE,
+            P.INVENTORY_APPROVE, P.DOCUMENT_SENSITIVE_READ, P.SALES_APPROVE, P.BILLING_WRITE, P.WHATSAPP_READ, P.WHATSAPP_WRITE,
         },
     },
     "acquisition": {
@@ -167,6 +170,6 @@ DEFAULT_ROLES: dict[str, dict] = {
     "sales": {
         "name": "Sales (Generic / Unscoped)",
         "description": "Legacy role for general sales viewing; prefer 'Salesperson' for branch-isolated pipelines.",
-        "permissions": _READ_CORE | {P.SALES_READ, P.SALES_WRITE, P.SITE_VISIT_WRITE, P.INVENTORY_READ},
+        "permissions": _READ_CORE | {P.SALES_READ, P.SALES_WRITE, P.SITE_VISIT_WRITE, P.INVENTORY_READ, P.WHATSAPP_READ, P.WHATSAPP_WRITE},
     },
 }

@@ -21,6 +21,7 @@ DEFAULT_FEATURES: dict[str, bool] = {
     "deal_scoring": True,
     "gis_maps": True,
     "field_operations": True,
+    "whatsapp_automation": True,
 }
 
 ALLOWED_FEATURE_KEYS = frozenset(DEFAULT_FEATURES.keys())

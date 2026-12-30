@@ -58,6 +58,9 @@ export const P = {
   CHAT_WRITE: "chat.write",
   PARTNER_PORTAL: "partner.portal",
   PARTNER_MANAGE: "partner.manage",
+  WHATSAPP_READ: "whatsapp.read",
+  WHATSAPP_WRITE: "whatsapp.write",
+  WHATSAPP_ADMIN: "whatsapp.admin",
 } as const;
 
 export type Permission = (typeof P)[keyof typeof P];
