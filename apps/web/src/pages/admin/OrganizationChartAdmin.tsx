@@ -1,5 +1,5 @@
 import { humanize, P, type OrganizationChartBranch, type OrganizationChartInvitation, type OrganizationChartMember, type OrganizationChartTenant } from "@landcrm/domain";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -15,6 +15,9 @@ interface SelectedMember {
 
 export function OrganizationChartAdmin() {
   const me = useMe();
+  const allowed = useCan();
+  const qc = useQueryClient();
+  const canManage = !me.is_system_admin && allowed(P.USER_MANAGE);
   const [selected, setSelected] = useState<SelectedMember | null>(null);
   const [tenantFilter, setTenantFilter] = useState<string>(() => me.tenant_id ?? "all");
   const [branchFilter, setBranchFilter] = useState<string>("all");
@@ -22,9 +25,53 @@ export function OrganizationChartAdmin() {
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive" | "pending">("all");
   const [q, setQ] = useState("");
   const [tileModal, setTileModal] = useState<"orgs" | "members" | "invites" | null>(null);
+  const [addModal, setAddModal] = useState(false);
+  const [editMember, setEditMember] = useState<OrganizationChartMember | null>(null);
+  const [form, setForm] = useState({
+    email: "",
+    display_name: "",
+    phone: "",
+    title: "",
+    role_key: "salesperson",
+    reports_to_id: "",
+    branch_id: "",
+    is_active: true,
+  });
 
   const chart = useQuery({ queryKey: ["organization-chart"], queryFn: api.organizationChart });
+  const rolesQ = useQuery({ queryKey: ["tenant", "roles"], queryFn: () => api.tenant.roles(), enabled: canManage });
+  const branchesQ = useQuery({ queryKey: ["branches"], queryFn: () => api.branches.list(), enabled: canManage });
   const isPlatformView = me.is_system_admin;
+
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ["organization-chart"] });
+    void qc.invalidateQueries({ queryKey: ["tenant", "members"] });
+  };
+
+  const createMut = useMutation({
+    mutationFn: () =>
+      api.tenant.createMember({
+        email: form.email,
+        display_name: form.display_name || undefined,
+        phone: form.phone || undefined,
+        title: form.title || undefined,
+        role_keys: [form.role_key],
+        reports_to_id: form.reports_to_id || null,
+        branch_id: form.branch_id || null,
+      }),
+    onSuccess: () => {
+      invalidate();
+      setAddModal(false);
+    },
+  });
+
+  const updateMut = useMutation({
+    mutationFn: (payload: { id: string; body: Record<string, unknown> }) => api.tenant.updateMember(payload.id, payload.body),
+    onSuccess: () => {
+      invalidate();
+      setEditMember(null);
+    },
+  });
 
   const allTenants = chart.data?.tenants ?? [];
   const totalBranches = allTenants.reduce((sum, t) => sum + t.branches.length, 0);
@@ -90,6 +137,37 @@ export function OrganizationChartAdmin() {
     .flatMap((t) => t.branches.map((b) => ({ value: b.id, label: allTenants.length > 1 && tenantFilter === "all" ? `${t.name} · ${b.name}` : b.name })));
 
   const hasFilters = !!(q || branchFilter !== "all" || roleFilter !== "all" || statusFilter !== "all" || (allTenants.length > 1 && tenantFilter !== "all"));
+  const activeTenantMembers = allTenants
+    .filter((t) => tenantFilter === "all" || t.id === tenantFilter)
+    .flatMap((t) => [...t.leadership, ...t.unassigned_members, ...t.branches.flatMap((b) => b.members)]);
+
+  const openAdd = (reportsToId = "", branchId = "") => {
+    setForm({
+      email: "",
+      display_name: "",
+      phone: "",
+      title: "",
+      role_key: "salesperson",
+      reports_to_id: reportsToId,
+      branch_id: branchId || branchesQ.data?.[0]?.id || "",
+      is_active: true,
+    });
+    setAddModal(true);
+  };
+
+  const openEdit = (m: OrganizationChartMember, branchId = "") => {
+    setEditMember(m);
+    setForm({
+      email: m.email ?? "",
+      display_name: m.display_name ?? "",
+      phone: m.phone ?? "",
+      title: m.title ?? "",
+      role_key: m.role_keys[0] ?? "salesperson",
+      reports_to_id: m.reports_to_id ?? "",
+      branch_id: branchId,
+      is_active: m.membership_is_active,
+    });
+  };
 
   return (
     <div className="stack">
@@ -175,6 +253,11 @@ export function OrganizationChartAdmin() {
             Reset
           </Button>
         )}
+        {canManage && (
+          <Button size="sm" variant="primary" onClick={() => openAdd()}>
+            + Add staff
+          </Button>
+        )}
       </div>
 
       {chart.isLoading && <div className="card"><LoadingState label="Loading organization…" /></div>}
@@ -183,10 +266,130 @@ export function OrganizationChartAdmin() {
         <TenantTree
           key={tenant.id}
           tenant={tenant}
+          canManage={canManage}
           onSelectMember={(member, groupName) => setSelected({ member, tenantName: tenant.name, groupName })}
+          onEditMember={(member, branchId) => openEdit(member, branchId)}
+          onAddReport={(member, branchId) => openAdd(member.membership_id, branchId)}
+          onToggleStatus={(member, active) => updateMut.mutate({ id: member.membership_id, body: { is_active: active } })}
         />
       ))}
-      {selected && <MemberDetails selected={selected} onClose={() => setSelected(null)} />}
+      {selected && (
+        <MemberDetails
+          selected={selected}
+          canManage={canManage}
+          onEdit={() => {
+            const m = selected.member;
+            setSelected(null);
+            openEdit(m);
+          }}
+          onClose={() => setSelected(null)}
+        />
+      )}
+      {addModal && (
+        <Modal title="Add Staff Member" onClose={() => setAddModal(false)}>
+          <div className="stack" style={{ gap: "12px" }}>
+            <Field label="Email">
+              <Input value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="name@company.com" />
+            </Field>
+            <div className="grid grid-2">
+              <Field label="Full Name">
+                <Input value={form.display_name} onChange={(e) => setForm((f) => ({ ...f, display_name: e.target.value }))} placeholder="Abhiraj" />
+              </Field>
+              <Field label="Phone">
+                <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+91..." />
+              </Field>
+            </div>
+            <div className="grid grid-2">
+              <Field label="Role">
+                <Select
+                  value={form.role_key}
+                  onChange={(e) => setForm((f) => ({ ...f, role_key: e.target.value }))}
+                  options={(rolesQ.data ?? []).map((r) => ({ value: r.key, label: r.name }))}
+                />
+              </Field>
+              <Field label="Reports To">
+                <Select
+                  value={form.reports_to_id}
+                  placeholder="Top of hierarchy (no manager)"
+                  onChange={(e) => setForm((f) => ({ ...f, reports_to_id: e.target.value }))}
+                  options={activeTenantMembers.map((m) => ({ value: m.membership_id, label: m.display_name || m.email || "Staff" }))}
+                />
+              </Field>
+            </div>
+            <Field label="Branch (required for Salesperson / Broker)">
+              <Select
+                value={form.branch_id}
+                placeholder="No branch"
+                onChange={(e) => setForm((f) => ({ ...f, branch_id: e.target.value }))}
+                options={(branchesQ.data ?? []).map((b) => ({ value: b.id, label: b.name }))}
+              />
+            </Field>
+            <Button variant="primary" disabled={!form.email.trim() || createMut.isPending} onClick={() => createMut.mutate()}>
+              {createMut.isPending ? "Creating..." : "Create Staff Member"}
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {editMember && (
+        <Modal title={`Edit ${editMember.display_name || editMember.email}`} onClose={() => setEditMember(null)}>
+          <div className="stack" style={{ gap: "12px" }}>
+            <div className="grid grid-2">
+              <Field label="Full Name">
+                <Input value={form.display_name} onChange={(e) => setForm((f) => ({ ...f, display_name: e.target.value }))} />
+              </Field>
+              <Field label="Phone">
+                <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+              </Field>
+            </div>
+            <div className="grid grid-2">
+              <Field label="Role">
+                <Select
+                  value={form.role_key}
+                  onChange={(e) => setForm((f) => ({ ...f, role_key: e.target.value }))}
+                  options={(rolesQ.data ?? []).map((r) => ({ value: r.key, label: r.name }))}
+                />
+              </Field>
+              <Field label="Reports To">
+                <Select
+                  value={form.reports_to_id}
+                  placeholder="Top of hierarchy (no manager)"
+                  onChange={(e) => setForm((f) => ({ ...f, reports_to_id: e.target.value }))}
+                  options={activeTenantMembers
+                    .filter((m) => m.membership_id !== editMember.membership_id)
+                    .map((m) => ({ value: m.membership_id, label: m.display_name || m.email || "Staff" }))}
+                />
+              </Field>
+            </div>
+            <Field label="Branch">
+              <Select
+                value={form.branch_id}
+                placeholder="No branch"
+                onChange={(e) => setForm((f) => ({ ...f, branch_id: e.target.value }))}
+                options={(branchesQ.data ?? []).map((b) => ({ value: b.id, label: b.name }))}
+              />
+            </Field>
+            <Button
+              variant="primary"
+              disabled={updateMut.isPending}
+              onClick={() =>
+                updateMut.mutate({
+                  id: editMember.membership_id,
+                  body: {
+                    display_name: form.display_name || undefined,
+                    phone: form.phone || undefined,
+                    role_keys: [form.role_key],
+                    reports_to_id: form.reports_to_id || null,
+                    ...(form.branch_id ? { branch_id: form.branch_id } : {}),
+                    is_active: form.is_active,
+                  },
+                })
+              }
+            >
+              {updateMut.isPending ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
+        </Modal>
+      )}
       {tileModal && (
         <Modal
           title={
@@ -253,7 +456,21 @@ export function OrganizationChartAdmin() {
   );
 }
 
-function TenantTree({ tenant, onSelectMember }: { tenant: OrganizationChartTenant; onSelectMember: (member: OrganizationChartMember, groupName: string) => void }) {
+function TenantTree({
+  tenant,
+  canManage,
+  onSelectMember,
+  onEditMember,
+  onAddReport,
+  onToggleStatus,
+}: {
+  tenant: OrganizationChartTenant;
+  canManage: boolean;
+  onSelectMember: (member: OrganizationChartMember, groupName: string) => void;
+  onEditMember: (member: OrganizationChartMember, branchId?: string) => void;
+  onAddReport: (member: OrganizationChartMember, branchId?: string) => void;
+  onToggleStatus: (member: OrganizationChartMember, active: boolean) => void;
+}) {
   const memberCount = tenant.branches.reduce((sum, branch) => sum + branch.members.length, tenant.leadership.length + tenant.unassigned_members.length);
   const inviteCount = tenant.branches.reduce((sum, branch) => sum + branch.invitations.length, tenant.unassigned_invitations.length);
   const hasTier1 = tenant.leadership.length > 0 || tenant.unassigned_members.length > 0 || tenant.unassigned_invitations.length > 0;
@@ -297,7 +514,16 @@ function TenantTree({ tenant, onSelectMember }: { tenant: OrganizationChartTenan
                   <Badge tone="info">{tenant.leadership.length}</Badge>
                 </div>
                 <div className="ot-tier-card-body">
-                  <PeopleGrid members={tenant.leadership} invitations={[]} groupName="Company leadership" onSelectMember={onSelectMember} />
+                  <PeopleGrid
+                    members={tenant.leadership}
+                    invitations={[]}
+                    groupName="Company leadership"
+                    canManage={canManage}
+                    onSelectMember={onSelectMember}
+                    onEditMember={(m) => onEditMember(m)}
+                    onAddReport={(m) => onAddReport(m)}
+                    onToggleStatus={onToggleStatus}
+                  />
                 </div>
               </div>
             )}
@@ -308,7 +534,16 @@ function TenantTree({ tenant, onSelectMember }: { tenant: OrganizationChartTenan
                   <Badge tone="neutral">{tenant.unassigned_members.length}</Badge>
                 </div>
                 <div className="ot-tier-card-body">
-                  <PeopleGrid members={tenant.unassigned_members} invitations={tenant.unassigned_invitations} groupName="Company-wide / Projects" onSelectMember={onSelectMember} />
+                  <PeopleGrid
+                    members={tenant.unassigned_members}
+                    invitations={tenant.unassigned_invitations}
+                    groupName="Company-wide / Projects"
+                    canManage={canManage}
+                    onSelectMember={onSelectMember}
+                    onEditMember={(m) => onEditMember(m)}
+                    onAddReport={(m) => onAddReport(m)}
+                    onToggleStatus={onToggleStatus}
+                  />
                 </div>
               </div>
             )}
@@ -324,7 +559,15 @@ function TenantTree({ tenant, onSelectMember }: { tenant: OrganizationChartTenan
           <div className="ot-stem" style={{ height: 12 }} />
           <div className="ot-tier-row">
             {tenant.branches.map((branch) => (
-              <BranchNode key={branch.id} branch={branch} onSelectMember={onSelectMember} />
+              <BranchNode
+                key={branch.id}
+                branch={branch}
+                canManage={canManage}
+                onSelectMember={onSelectMember}
+                onEditMember={(m) => onEditMember(m, branch.id)}
+                onAddReport={(m) => onAddReport(m, branch.id)}
+                onToggleStatus={onToggleStatus}
+              />
             ))}
           </div>
         </>
@@ -337,7 +580,21 @@ function TenantTree({ tenant, onSelectMember }: { tenant: OrganizationChartTenan
   );
 }
 
-function BranchNode({ branch, onSelectMember }: { branch: OrganizationChartBranch; onSelectMember: (member: OrganizationChartMember, groupName: string) => void }) {
+function BranchNode({
+  branch,
+  canManage,
+  onSelectMember,
+  onEditMember,
+  onAddReport,
+  onToggleStatus,
+}: {
+  branch: OrganizationChartBranch;
+  canManage: boolean;
+  onSelectMember: (member: OrganizationChartMember, groupName: string) => void;
+  onEditMember: (member: OrganizationChartMember) => void;
+  onAddReport: (member: OrganizationChartMember) => void;
+  onToggleStatus: (member: OrganizationChartMember, active: boolean) => void;
+}) {
   const heads = branch.members.filter((m) => m.role_keys.includes("broker"));
   const team = branch.members.filter((m) => !m.role_keys.includes("broker"));
 
@@ -351,7 +608,16 @@ function BranchNode({ branch, onSelectMember }: { branch: OrganizationChartBranc
         {heads.length > 0 && (
           <div>
             <div className="ot-sublevel-label">Branch Head (Broker / Manager)</div>
-            <PeopleGrid members={heads} invitations={[]} groupName={branch.name} onSelectMember={onSelectMember} />
+            <PeopleGrid
+              members={heads}
+              invitations={[]}
+              groupName={branch.name}
+              canManage={canManage}
+              onSelectMember={onSelectMember}
+              onEditMember={onEditMember}
+              onAddReport={onAddReport}
+              onToggleStatus={onToggleStatus}
+            />
           </div>
         )}
         {heads.length > 0 && (team.length > 0 || branch.invitations.length > 0) && (
@@ -362,7 +628,16 @@ function BranchNode({ branch, onSelectMember }: { branch: OrganizationChartBranc
         {(team.length > 0 || branch.invitations.length > 0) && (
           <div>
             <div className="ot-sublevel-label">Branch Team</div>
-            <PeopleGrid members={team} invitations={branch.invitations} groupName={branch.name} onSelectMember={onSelectMember} />
+            <PeopleGrid
+              members={team}
+              invitations={branch.invitations}
+              groupName={branch.name}
+              canManage={canManage}
+              onSelectMember={onSelectMember}
+              onEditMember={onEditMember}
+              onAddReport={onAddReport}
+              onToggleStatus={onToggleStatus}
+            />
           </div>
         )}
         {branch.members.length === 0 && branch.invitations.length === 0 && (
@@ -377,12 +652,20 @@ function PeopleGrid({
   members,
   invitations,
   groupName,
+  canManage,
   onSelectMember,
+  onEditMember,
+  onAddReport,
+  onToggleStatus,
 }: {
   members: OrganizationChartMember[];
   invitations: OrganizationChartInvitation[];
   groupName: string;
+  canManage: boolean;
   onSelectMember: (member: OrganizationChartMember, groupName: string) => void;
+  onEditMember: (member: OrganizationChartMember) => void;
+  onAddReport: (member: OrganizationChartMember) => void;
+  onToggleStatus: (member: OrganizationChartMember, active: boolean) => void;
 }) {
   return (
     <div className="ot-person-grid">
@@ -391,12 +674,17 @@ function PeopleGrid({
         const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase() || "U";
         const active = member.membership_is_active && member.user_is_active;
         return (
-          <button
+          <div
             key={member.membership_id}
-            type="button"
+            role="button"
+            tabIndex={0}
             className="ot-person-card"
             onClick={() => onSelectMember(member, groupName)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") onSelectMember(member, groupName);
+            }}
             aria-label={`View ${displayName}`}
+            style={{ cursor: "pointer", textAlign: "left" }}
           >
             <div className="org-member-row" style={{ minWidth: 0, flex: 1 }}>
               <span className="org-avatar">{initials}</span>
@@ -406,13 +694,39 @@ function PeopleGrid({
                   <span className={`ot-status-dot ${active ? "active" : "inactive"}`} title={active ? "Active" : "Inactive"} />
                 </span>
                 {member.email && member.display_name && <span className="muted small">{member.email}</span>}
+                {member.reports_to_name && (
+                  <span className="muted small" style={{ fontSize: "11px" }}>Reports to {member.reports_to_name}</span>
+                )}
                 <div className="row org-role-list">
                   {member.role_keys.map((role) => <Badge key={role}>{humanize(role)}</Badge>)}
+                  {(member.direct_reports_count ?? 0) > 0 && (
+                    <Badge tone="info">{member.direct_reports_count} report{member.direct_reports_count === 1 ? "" : "s"}</Badge>
+                  )}
                   {!active && <Badge tone="danger">Inactive</Badge>}
                 </div>
+                {canManage && (
+                  <div
+                    className="row"
+                    style={{ justifyContent: "space-between", alignItems: "center", marginTop: "8px", paddingTop: "6px", borderTop: "1px solid var(--border)" }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <label className="row" style={{ gap: "5px", alignItems: "center", fontSize: "11px", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={member.membership_is_active}
+                        onChange={(e) => onToggleStatus(member, e.target.checked)}
+                      />
+                      <span className="muted">Status</span>
+                    </label>
+                    <div className="row" style={{ gap: "2px" }}>
+                      <Button size="sm" variant="ghost" onClick={() => onEditMember(member)} title="Edit staff">✎</Button>
+                      <Button size="sm" variant="ghost" onClick={() => onAddReport(member)} title="Add direct report">+👤</Button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
-          </button>
+          </div>
         );
       })}
       {invitations.map((invitation) => {
@@ -434,7 +748,17 @@ function PeopleGrid({
   );
 }
 
-function MemberDetails({ selected, onClose }: { selected: SelectedMember; onClose: () => void }) {
+function MemberDetails({
+  selected,
+  canManage,
+  onEdit,
+  onClose,
+}: {
+  selected: SelectedMember;
+  canManage: boolean;
+  onEdit: () => void;
+  onClose: () => void;
+}) {
   const { member } = selected;
   const me = useMe();
   const allowed = useCan();
@@ -448,6 +772,8 @@ function MemberDetails({ selected, onClose }: { selected: SelectedMember; onClos
           <Field label="Title">{member.title ?? "—"}</Field>
           <Field label="Organization">{selected.tenantName}</Field>
           <Field label="Group">{selected.groupName}</Field>
+          <Field label="Reports to">{member.reports_to_name ?? "Top of hierarchy"}</Field>
+          <Field label="Direct reports">{member.direct_reports_count ?? 0}</Field>
           <Field label="Last sign in">{member.last_login_at ? <DateText value={member.last_login_at} time /> : "Never"}</Field>
         </div>
         <Field label="Roles">
@@ -457,8 +783,11 @@ function MemberDetails({ selected, onClose }: { selected: SelectedMember; onClos
           <Field label="Membership status"><Badge tone={member.membership_is_active ? "success" : "danger"}>{member.membership_is_active ? "Active" : "Inactive"}</Badge></Field>
           <Field label="Account status"><Badge tone={member.user_is_active ? "success" : "danger"}>{member.user_is_active ? "Active" : "Inactive"}</Badge></Field>
         </div>
-        {!me.is_system_admin && member.user_id !== me.id && member.membership_is_active && allowed(P.CHAT_WRITE) && me.features?.messaging !== false && (
-          <div className="row" style={{ justifyContent: "flex-end" }}>
+        <div className="row" style={{ justifyContent: "flex-end", gap: "8px" }}>
+          {canManage && (
+            <Button onClick={onEdit}>✎ Edit staff</Button>
+          )}
+          {!me.is_system_admin && member.user_id !== me.id && member.membership_is_active && allowed(P.CHAT_WRITE) && me.features?.messaging !== false && (
             <Button
               variant="primary"
               onClick={() => {
@@ -468,8 +797,8 @@ function MemberDetails({ selected, onClose }: { selected: SelectedMember; onClos
             >
               💬 Message
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </Modal>
   );
