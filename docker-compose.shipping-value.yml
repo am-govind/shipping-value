@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: shipping-value-postgres
+    environment:
+      POSTGRES_DB: landcrm
+      POSTGRES_USER: landcrm
+      POSTGRES_PASSWORD: landcrm_dev_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - shipping_value_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U landcrm -d landcrm"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: shipping-value-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - shipping_value_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  shipping_value_postgres_data:
+  shipping_value_redis_data:

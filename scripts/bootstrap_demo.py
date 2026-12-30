@@ -592,8 +592,18 @@ def main() -> None:
 
         # The original demo deals use fixed codes; sync before service-created samples allocate new ones.
         _sync_sequences(session, tenant.id)
+        from app.core.permissions import ALL_PERMISSIONS
+
+        seed_ctx = RequestContext(
+            user_id=tenant_admin_user.id,
+            tenant_id=tenant.id,
+            email=tenant_admin_user.email,
+            is_system_admin=False,
+            permissions=ALL_PERMISSIONS,
+            role_keys=frozenset({"tenant_admin"}),
+        )
         seed_stage_sample_deals(
-            session, ctx, tenant, demo_branch, template_version, activation, tenant_admin_user, sales_user,
+            session, seed_ctx, tenant, demo_branch, template_version, activation, tenant_admin_user, sales_user,
             state=state, district=district, tehsil=tehsil, village=village, salesperson2=sales2_user,
         )
 
@@ -1299,6 +1309,9 @@ def main() -> None:
                 )
             )
 
+        from seed_whatsapp_and_leads import seed_leads_and_whatsapp
+
+        seed_leads_and_whatsapp(session, tenant, demo_branch, tenant_admin_user, sales_user, project)
         _sync_sequences(session, tenant.id)
         session.commit()
         print(f"Admin: {ADMIN_EMAIL}")

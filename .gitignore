@@ -30,6 +30,7 @@ coverage/
 # Local databases and uploads
 *.sqlite3
 storage/
+.storage/
 uploads/
 .local-logs/
 
