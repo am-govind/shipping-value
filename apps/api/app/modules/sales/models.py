@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, Numeric, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import ActorMixin, Base, IdMixin, MeasureType, TenantScopedMixin, TimestampMixin, utcnow, uuid_fk
@@ -64,11 +64,26 @@ class Lead(IdMixin, TimestampMixin, TenantScopedMixin, ActorMixin, Base):
     name: Mapped[str] = mapped_column(String(200))
     email: Mapped[str | None] = mapped_column(String(320), index=True)
     phone: Mapped[str | None] = mapped_column(String(40), index=True)
+    alt_phone: Mapped[str | None] = mapped_column(String(40))
     source: Mapped[str] = mapped_column(String(40), default="direct")
+    primary_source: Mapped[str] = mapped_column(String(40), default="manual")
     status: Mapped[str] = mapped_column(String(30), default="new", index=True)
+    priority: Mapped[str] = mapped_column(String(20), default="low", index=True)
     broker_id: Mapped[uuid.UUID | None] = uuid_fk("brokers.id")
     assigned_to_id: Mapped[uuid.UUID | None] = uuid_fk("users.id")
+    secondary_staff_id: Mapped[uuid.UUID | None] = uuid_fk("users.id")
     project_id: Mapped[uuid.UUID | None] = uuid_fk("projects.id")
+    city: Mapped[str | None] = mapped_column(String(120))
+    budget: Mapped[str | None] = mapped_column(String(120))
+    listing_type: Mapped[str | None] = mapped_column(String(24))  # buy | rent
+    construction_status: Mapped[str | None] = mapped_column(String(32))  # under_construction | ready_to_move
+    property_type: Mapped[str | None] = mapped_column(String(40))  # residential | commercial | plot | villa
+    bhk_config: Mapped[str | None] = mapped_column(String(40))
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    pinned_fields: Mapped[list] = mapped_column(JSON, default=lambda: ["stage", "budget", "project", "city"])
+    is_starred: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_walk_in: Mapped[bool] = mapped_column(Boolean, default=False)
+    latest_remark: Mapped[str | None] = mapped_column(String(400))
     attribution_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
 
@@ -100,6 +115,26 @@ class InventoryReservation(IdMixin, TimestampMixin, TenantScopedMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     reviewed_by_id: Mapped[uuid.UUID | None] = uuid_fk("users.id")
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CallLog(IdMixin, TimestampMixin, TenantScopedMixin, ActorMixin, Base):
+    __tablename__ = "sales_call_logs"
+    __table_args__ = (
+        Index("ix_sales_call_logs_tenant_occurred", "tenant_id", "occurred_at"),
+    )
+
+    branch_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("branches.id", ondelete="SET NULL"), index=True)
+    lead_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("sales_leads.id", ondelete="SET NULL"), index=True)
+    staff_id: Mapped[uuid.UUID | None] = uuid_fk("users.id")
+    lead_name: Mapped[str | None] = mapped_column(String(200))
+    phone: Mapped[str] = mapped_column(String(40), index=True)
+    direction: Mapped[str] = mapped_column(String(20), default="outgoing")  # outgoing | incoming
+    status: Mapped[str] = mapped_column(String(24), default="dialed", index=True)  # dialed | answered | not_answered | missed
+    duration_sec: Mapped[int] = mapped_column(Integer, default=0)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    before_stage: Mapped[str | None] = mapped_column(String(40))
+    after_stage: Mapped[str | None] = mapped_column(String(40))
+    notes: Mapped[str | None] = mapped_column(Text)
 
 
 class Booking(IdMixin, TimestampMixin, TenantScopedMixin, Base):

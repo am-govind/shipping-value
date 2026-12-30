@@ -22,10 +22,13 @@ DECLARE
     'site_records', 'site_record_revisions', 'scoring_models', 'deal_scores',
     'notifications', 'device_push_tokens', 'tenant_sequences', 'tenant_workflow_activations',
     'tenant_template_permissions',
-    'projects', 'sales_units', 'brokers', 'broker_commissions', 'sales_leads', 'sales_lead_activities',
+    'projects', 'sales_units', 'brokers', 'broker_commissions', 'sales_leads', 'sales_lead_activities', 'sales_call_logs',
     'inventory_reservations', 'sales_bookings', 'project_payment_milestones',
     'buyer_demand_notes', 'buyer_payment_receipts',
-    'chat_rooms', 'chat_room_members', 'chat_messages', 'chat_attachments'
+    'chat_rooms', 'chat_room_members', 'chat_messages', 'chat_attachments',
+    'whatsapp_accounts', 'whatsapp_templates', 'whatsapp_flows', 'whatsapp_flow_executions',
+    'whatsapp_broadcasts', 'whatsapp_conversations', 'whatsapp_messages', 'whatsapp_transactions',
+    'integration_connections', 'integration_logs'
   ];
 BEGIN
   FOREACH t IN ARRAY tenant_tables LOOP
