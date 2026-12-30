@@ -46,18 +46,9 @@ def billing_reminders(session: Session, _job: BackgroundJob) -> dict:
             reminder = "overdue"
             title = f"Payment overdue: {note.description}"
             dedupe_period = today.isoformat()
-            if note.status != "overdue":
-                previous_status = note.status
-                note.status = "overdue"
-                audit.record(
-                    session,
-                    None,
-                    "buyer_demand_note.overdue",
-                    "buyer_demand_note",
-                    note.id,
-                    changes={"status": {"from": previous_status, "to": "overdue"}},
-                    tenant_id=note.tenant_id,
-                )
+            from app.modules.sales.billing import mark_note_overdue
+
+            mark_note_overdue(session, note)
         else:
             continue
 

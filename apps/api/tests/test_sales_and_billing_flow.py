@@ -196,3 +196,38 @@ class SalesAndBillingFlowTests(unittest.TestCase):
             headers=admin_h,
         )
         self.assertEqual(sold_r.status_code, 200, sold_r.text)
+
+        # Lead tracking fields + Call Reports
+        upd_lead = self.h.client.patch(
+            f"/api/v1/sales/leads/{lead['id']}",
+            headers=admin_h,
+            json={
+                "priority": "high",
+                "city": "Bengaluru",
+                "budget": "80L - 1.2 Cr",
+                "bhk_config": "3 BHK",
+                "tags": ["hot", "site_visit"],
+                "is_starred": True,
+            },
+        )
+        self.assertEqual(upd_lead.status_code, 200, upd_lead.text)
+        self.assertEqual(upd_lead.json()["priority"], "high")
+        self.assertEqual(upd_lead.json()["city"], "Bengaluru")
+
+        call_r = self.h.client.post(
+            "/api/v1/sales/calls",
+            headers=sales_h,
+            json={
+                "lead_id": lead["id"],
+                "phone": lead["phone"],
+                "direction": "outgoing",
+                "status": "answered",
+                "duration_sec": 125,
+                "notes": "Confirmed Saturday site visit",
+            },
+        )
+        self.assertEqual(call_r.status_code, 201, call_r.text)
+
+        calls_report = self.h.client.get("/api/v1/sales/calls", headers=admin_h).json()
+        self.assertEqual(calls_report["summary"]["total_calls"], 1)
+        self.assertEqual(calls_report["summary"]["total_duration_sec"], 125)

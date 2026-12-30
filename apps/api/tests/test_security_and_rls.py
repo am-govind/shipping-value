@@ -23,7 +23,7 @@ class SecurityAndRlsTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
-        self.assertIn("48 tenant-owned tables", res.stdout)
+        self.assertIn("59 tenant-owned tables", res.stdout)
 
     def test_unauthenticated_request_fails_closed(self) -> None:
         r = self.h.client.get("/api/v1/owners")

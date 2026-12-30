@@ -383,8 +383,11 @@ def import_leads_from_bytes(
                 notes = " | ".join(extra_parts)
 
         try:
+            from app.modules.sales.leads import create_or_match_lead
+
             with session.begin_nested():
-                lead = Lead(
+                lead, was_created = create_or_match_lead(
+                    session,
                     tenant_id=tenant_id,
                     branch_id=(project.branch_id if project else None) or branch_id,
                     created_by_id=user_id,
@@ -395,24 +398,14 @@ def import_leads_from_bytes(
                     broker_id=broker.id if broker else None,
                     project_id=project.id if project else None,
                     assigned_to_id=default_assigned_to_id,
-                    attribution_expires_at=utcnow() + timedelta(days=attr_days) if broker else None,
                     notes=notes,
+                    on_duplicate="return_existing",
+                    attr_days=attr_days,
                 )
-                session.add(lead)
-                session.flush()
-                audit.record(
-                    session,
-                    None,
-                    "lead.created",
-                    "lead",
-                    lead.id,
-                    tenant_id=tenant_id,
-                    metadata={
-                        "source": lead.source,
-                        "import_job_id": str(job_id) if job_id else None,
-                        "imported_by": str(user_id),
-                    },
-                )
+                if not was_created:
+                    skipped += 1
+                    _record_error(row_num, "Lead with this email or phone already exists", kind="duplicate")
+                    continue
         except Exception as exc:  # noqa: BLE001
             failed += 1
             _record_error(row_num, f"Database error: {exc}")

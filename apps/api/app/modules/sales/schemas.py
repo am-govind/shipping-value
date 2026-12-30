@@ -128,32 +128,76 @@ class PartnerLeadUpdateIn(BaseModel):
     notes: str | None = None
 
 
+LeadStatus = Literal[
+    "new",
+    "contacted",
+    "qualified",
+    "visit_booked",
+    "visit_completed",
+    "under_negotiation",
+    "cold",
+    "converted",
+    "booked",
+    "lost",
+]
+LeadPriority = Literal["low", "medium", "high", "urgent"]
+
+
 class LeadIn(BaseModel):
     name: str = Field(min_length=2, max_length=200)
     email: str | None = None
     phone: str | None = None
+    alt_phone: str | None = None
     source: str = "direct"
+    primary_source: str = "manual"
+    status: LeadStatus = "new"
+    priority: LeadPriority = "low"
     broker_id: uuid.UUID | None = None
     broker_referral_code: str | None = None
     project_id: uuid.UUID | None = None
     assigned_to_id: uuid.UUID | None = None
+    secondary_staff_id: uuid.UUID | None = None
+    city: str | None = None
+    budget: str | None = None
+    listing_type: str | None = None
+    construction_status: str | None = None
+    property_type: str | None = None
+    bhk_config: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    is_walk_in: bool = False
     notes: str | None = None
 
 
 class LeadUpdateIn(BaseModel):
-    status: Literal["new", "contacted", "qualified", "converted", "booked", "lost"] | None = None
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    email: str | None = None
+    phone: str | None = None
+    alt_phone: str | None = None
+    status: LeadStatus | None = None
+    priority: LeadPriority | None = None
+    primary_source: str | None = None
     assigned_to_id: uuid.UUID | None = None
+    secondary_staff_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
+    city: str | None = None
+    budget: str | None = None
+    listing_type: str | None = None
+    construction_status: str | None = None
+    property_type: str | None = None
+    bhk_config: str | None = None
+    tags: list[str] | None = None
+    pinned_fields: list[str] | None = None
+    is_starred: bool | None = None
     notes: str | None = None
 
 
 class LeadActivityIn(BaseModel):
-    activity_type: Literal["call", "whatsapp", "email", "meeting", "note"] = "call"
+    activity_type: Literal["call", "whatsapp", "email", "meeting", "note", "share_brochure"] = "call"
     occurred_at: datetime | None = None
     outcome: str | None = Field(default=None, max_length=40)
     summary: str = Field(min_length=1, max_length=4000)
     next_follow_up_at: datetime | None = None
-    status: Literal["new", "contacted", "qualified", "converted", "booked", "lost"] | None = None
+    status: LeadStatus | None = None
 
 
 class LeadActivityOut(ORMModel):
@@ -175,13 +219,65 @@ class LeadOut(ORMModel):
     name: str
     email: str | None
     phone: str | None
+    alt_phone: str | None = None
     source: str
+    primary_source: str = "manual"
     status: str
+    priority: str = "low"
     broker_id: uuid.UUID | None
     assigned_to_id: uuid.UUID | None
+    secondary_staff_id: uuid.UUID | None = None
     project_id: uuid.UUID | None
+    city: str | None = None
+    budget: str | None = None
+    listing_type: str | None = None
+    construction_status: str | None = None
+    property_type: str | None = None
+    bhk_config: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    pinned_fields: list[str] = Field(default_factory=lambda: ["stage", "budget", "project", "city"])
+    is_starred: bool = False
+    is_walk_in: bool = False
+    latest_remark: str | None = None
     attribution_expires_at: datetime | None
     notes: str | None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class CallLogIn(BaseModel):
+    lead_id: uuid.UUID | None = None
+    lead_name: str | None = None
+    phone: str = Field(min_length=4, max_length=40)
+    direction: Literal["outgoing", "incoming"] = "outgoing"
+    status: Literal["dialed", "answered", "not_answered", "missed"] = "dialed"
+    duration_sec: int = Field(default=0, ge=0, le=86400)
+    occurred_at: datetime | None = None
+    before_stage: str | None = None
+    after_stage: LeadStatus | None = None
+    notes: str | None = None
+
+
+class CallLogOut(ORMModel):
+    id: uuid.UUID
+    lead_id: uuid.UUID | None
+    staff_id: uuid.UUID | None
+    staff_name: str | None = None
+    lead_name: str | None
+    phone: str
+    direction: str
+    status: str
+    duration_sec: int
+    occurred_at: datetime
+    before_stage: str | None
+    after_stage: str | None
+    notes: str | None
+
+
+class StaffMemberOut(BaseModel):
+    id: uuid.UUID
+    display_name: str | None
+    email: str
 
 
 class ReservationIn(BaseModel):

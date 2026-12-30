@@ -23,10 +23,10 @@ from app.modules.identity.models import Tenant, TenantInvitation, TenantMembersh
 from app.modules.identity.service import set_membership_roles
 from app.modules.properties.models import Property
 from app.modules.sales.models import (
-    Booking, Broker, BrokerCommission, BuyerPaymentReceipt, DemandNote, InventoryReservation, Lead, LeadActivity, PaymentMilestone, Project, SalesUnit,
+    Booking, Broker, BrokerCommission, BuyerPaymentReceipt, CallLog, DemandNote, InventoryReservation, Lead, LeadActivity, PaymentMilestone, Project, SalesUnit,
 )
 from app.modules.sales.schemas import (
-    BookingOut, BrokerIn, BrokerInviteIn, BrokerOut, BuyerReceiptDecision, BuyerReceiptIn, BuyerReceiptOut, CommissionOut, CommissionPayIn, DemandNoteListOut, DemandNoteOut, LeadActivityIn, LeadActivityOut, LeadImportJobOut, LeadIn, LeadOut, LeadUpdateIn, MilestoneIn, MilestoneOut, MilestoneUpdate,
+    BookingOut, BrokerIn, BrokerInviteIn, BrokerOut, BuyerReceiptDecision, BuyerReceiptIn, BuyerReceiptOut, CallLogIn, CommissionOut, CommissionPayIn, DemandNoteListOut, DemandNoteOut, LeadActivityIn, LeadActivityOut, LeadImportJobOut, LeadIn, LeadOut, LeadUpdateIn, MilestoneIn, MilestoneOut, MilestoneUpdate,
     ProjectFromDealIn, ProjectIn, ProjectOut, ReservationDecision, ReservationIn, ReservationOut,
     UnitIn, UnitOut,
 )
@@ -126,18 +126,8 @@ def list_leads(db: Session, ctx: RequestContext):
 
 
 def create_lead(db: Session, ctx: RequestContext, body: LeadIn):
-    email = body.email.lower().strip() if body.email else None
-    phone = body.phone.strip() if body.phone else None
-    if not email and not phone:
-        raise ValidationFailed("A lead needs an email address or phone number for duplicate detection")
-    existing_conditions = []
-    if email:
-        existing_conditions.append(Lead.email == email)
-    if phone:
-        existing_conditions.append(Lead.phone == phone)
-    duplicate = db.scalar(select(Lead).where(Lead.tenant_id == ctx.tenant_id, or_(*existing_conditions)))
-    if duplicate:
-        raise Conflict("A lead with this email or phone already exists", details={"lead_id": str(duplicate.id)})
+    from app.modules.sales.leads import create_or_match_lead
+
     broker = None
     if body.broker_referral_code:
         broker = db.scalar(select(Broker).where(
@@ -176,18 +166,35 @@ def create_lead(db: Session, ctx: RequestContext, body: LeadIn):
         assigned_to_id = body.assigned_to_id
         assignee_branch = assignee_member.branch_id
 
-    tenant = db.get(Tenant, ctx.tenant_id)
-    days = int((tenant.settings or {}).get("lead_attribution_days", 60)) if tenant else 60
-    lead = Lead(
-        tenant_id=ctx.tenant_id, branch_id=project_branch or effective_branch_id(ctx) or assignee_branch, created_by_id=ctx.user_id, name=body.name, email=email, phone=phone,
-        source=body.source, broker_id=broker.id if broker else None, project_id=body.project_id,
+    lead, _created = create_or_match_lead(
+        db,
+        tenant_id=ctx.require_tenant(),
+        branch_id=project_branch or effective_branch_id(ctx) or assignee_branch,
+        created_by_id=ctx.user_id,
+        name=body.name,
+        email=body.email,
+        phone=body.phone,
+        alt_phone=body.alt_phone,
+        source=body.source,
+        primary_source=body.primary_source,
+        status=body.status,
+        priority=body.priority,
+        broker_id=broker.id if broker else None,
+        project_id=body.project_id,
         assigned_to_id=assigned_to_id,
-        attribution_expires_at=utcnow() + timedelta(days=max(1, min(days, 90))) if broker else None,
+        secondary_staff_id=body.secondary_staff_id,
+        city=body.city,
+        budget=body.budget,
+        listing_type=body.listing_type,
+        construction_status=body.construction_status,
+        property_type=body.property_type,
+        bhk_config=body.bhk_config,
+        tags=body.tags,
+        is_walk_in=body.is_walk_in,
         notes=body.notes,
+        ctx=ctx,
+        on_duplicate="conflict",
     )
-    db.add(lead)
-    db.flush()
-    audit.record(db, ctx, "lead.created", "lead", lead.id, metadata={"source": lead.source, "broker_id": str(lead.broker_id) if lead.broker_id else None, "assigned_to_id": str(lead.assigned_to_id) if lead.assigned_to_id else None})
     return lead
 
 
@@ -361,6 +368,19 @@ def update_lead(db: Session, ctx: RequestContext, lead_id: uuid.UUID, body: Lead
             changes["notes"] = {"from": lead.notes, "to": new_notes}
             lead.notes = new_notes
 
+    for extra_field in (
+        "name", "email", "phone", "alt_phone", "priority", "primary_source",
+        "secondary_staff_id", "city", "budget", "listing_type",
+        "construction_status", "property_type", "bhk_config",
+        "tags", "pinned_fields", "is_starred",
+    ):
+        if extra_field in body.model_fields_set:
+            val = getattr(body, extra_field)
+            if val is not None or extra_field in ("city", "budget", "listing_type", "construction_status", "property_type", "bhk_config", "alt_phone", "email", "phone", "secondary_staff_id"):
+                if getattr(lead, extra_field) != val:
+                    changes[extra_field] = {"from": str(getattr(lead, extra_field)), "to": str(val)}
+                    setattr(lead, extra_field, val)
+
     if changes:
         if "status" in changes:
             db.add(
@@ -458,6 +478,7 @@ def create_lead_activity(db: Session, ctx: RequestContext, lead_id: uuid.UUID, b
         created_by_id=ctx.user_id,
     )
     db.add(activity)
+    lead.latest_remark = summary[:400]
     db.flush()
     audit.record(
         db,
@@ -1069,3 +1090,184 @@ def pay_commission(db: Session, ctx: RequestContext, commission_id: uuid.UUID, b
     db.flush()
     audit.record(db, ctx, "broker_commission.paid", "broker_commission", row.id, metadata={"payout_reference": row.payout_reference})
     return _serialize_commissions(db, [row])[0]
+
+
+def get_lead(db: Session, ctx: RequestContext, lead_id: uuid.UUID) -> Lead:
+    lead = _tenant_record(db, Lead, lead_id, ctx.tenant_id, "Lead", ctx)
+    if "salesperson" in ctx.role_keys and lead.assigned_to_id != ctx.user_id:
+        raise NotFound("Lead not found")
+    return lead
+
+
+def list_staff(db: Session, ctx: RequestContext) -> list[dict]:
+    tenant_id = ctx.require_tenant()
+    rows = db.execute(
+        select(User.id, User.display_name, User.email)
+        .join(TenantMembership, TenantMembership.user_id == User.id)
+        .where(TenantMembership.tenant_id == tenant_id, TenantMembership.is_active.is_(True))
+        .order_by(User.display_name, User.email)
+    ).all()
+    return [{"id": r.id, "display_name": r.display_name, "email": r.email} for r in rows]
+
+
+def list_calls(
+    db: Session,
+    ctx: RequestContext,
+    *,
+    staff_id: uuid.UUID | None = None,
+    days: int | None = None,
+    direction: str | None = None,
+    status: str | None = None,
+    q: str | None = None,
+    min_duration_sec: int | None = None,
+    unique_only: bool = False,
+) -> dict:
+    stmt = scoped(CallLog, ctx)
+    if "salesperson" in ctx.role_keys:
+        stmt = stmt.where(CallLog.staff_id == ctx.user_id)
+    elif staff_id is not None:
+        stmt = stmt.where(CallLog.staff_id == staff_id)
+    if days is not None and days > 0:
+        stmt = stmt.where(CallLog.occurred_at >= utcnow() - timedelta(days=days))
+    if direction:
+        stmt = stmt.where(CallLog.direction == direction)
+    if status:
+        stmt = stmt.where(CallLog.status == status)
+    if min_duration_sec is not None and min_duration_sec > 0:
+        stmt = stmt.where(CallLog.duration_sec >= min_duration_sec)
+    if q:
+        pat = f"%{q.strip()}%"
+        stmt = stmt.where(or_(CallLog.lead_name.ilike(pat), CallLog.phone.ilike(pat), CallLog.status.ilike(pat)))
+
+    rows = list(db.scalars(stmt.order_by(CallLog.occurred_at.desc())))
+    if unique_only:
+        seen_phones: set[str] = set()
+        deduped = []
+        for r in rows:
+            if r.phone not in seen_phones:
+                seen_phones.add(r.phone)
+                deduped.append(r)
+        rows = deduped
+
+    staff_ids = {r.staff_id for r in rows if r.staff_id}
+    staff_names = (
+        {u.id: (u.display_name or u.email) for u in db.scalars(select(User).where(User.id.in_(staff_ids)))}
+        if staff_ids
+        else {}
+    )
+
+    conv_calls = [r for r in rows if r.status in ("answered", "dialed") and r.duration_sec > 0]
+    total_dur = sum(r.duration_sec for r in rows)
+    avg_dur = round(sum(r.duration_sec for r in conv_calls) / len(conv_calls)) if conv_calls else 0
+    unique_numbers = len({r.phone for r in rows})
+    first_call = rows[-1].occurred_at if rows else None
+    last_call = rows[0].occurred_at if rows else None
+
+    return {
+        "summary": {
+            "total_calls": len(rows),
+            "unique_numbers": unique_numbers,
+            "conversation_calls": len(conv_calls),
+            "total_duration_sec": total_dur,
+            "avg_duration_sec": avg_dur,
+            "first_call_at": first_call,
+            "last_call_at": last_call,
+        },
+        "logs": [
+            {
+                "id": r.id,
+                "lead_id": r.lead_id,
+                "staff_id": r.staff_id,
+                "staff_name": staff_names.get(r.staff_id) if r.staff_id else None,
+                "lead_name": r.lead_name,
+                "phone": r.phone,
+                "direction": r.direction,
+                "status": r.status,
+                "duration_sec": r.duration_sec,
+                "occurred_at": r.occurred_at,
+                "before_stage": r.before_stage,
+                "after_stage": r.after_stage,
+                "notes": r.notes,
+            }
+            for r in rows
+        ],
+    }
+
+
+def create_call(db: Session, ctx: RequestContext, body: CallLogIn) -> dict:
+    tenant_id = ctx.require_tenant()
+    lead = None
+    before_stage = body.before_stage
+    lead_name = body.lead_name
+    if body.lead_id is not None:
+        lead = _tenant_record(db, Lead, body.lead_id, tenant_id, "Lead", ctx)
+        if before_stage is None:
+            before_stage = lead.status
+        if not lead_name:
+            lead_name = lead.name
+
+    occurred = _aware(body.occurred_at) if body.occurred_at else utcnow()
+    call = CallLog(
+        tenant_id=tenant_id,
+        branch_id=lead.branch_id if lead else effective_branch_id(ctx),
+        created_by_id=ctx.user_id,
+        lead_id=lead.id if lead else None,
+        staff_id=ctx.user_id,
+        lead_name=lead_name,
+        phone=body.phone.strip(),
+        direction=body.direction,
+        status=body.status,
+        duration_sec=body.duration_sec,
+        occurred_at=occurred,
+        before_stage=before_stage,
+        after_stage=body.after_stage or before_stage,
+        notes=body.notes,
+    )
+    db.add(call)
+
+    if lead is not None:
+        if body.after_stage and body.after_stage != lead.status:
+            prev_stage = lead.status
+            lead.status = body.after_stage
+            audit.record(
+                db,
+                ctx,
+                "lead.stage_changed",
+                "lead",
+                lead.id,
+                changes={"status": {"from": prev_stage, "to": lead.status}},
+            )
+        summary = body.notes.strip() if body.notes and body.notes.strip() else f"{body.direction.title()} call ({body.status}, {body.duration_sec}s)"
+        db.add(
+            LeadActivity(
+                tenant_id=tenant_id,
+                branch_id=lead.branch_id,
+                lead_id=lead.id,
+                activity_type="call",
+                occurred_at=occurred,
+                outcome=body.status,
+                summary=summary,
+                status_after=body.after_stage,
+                created_by_id=ctx.user_id,
+            )
+        )
+        lead.latest_remark = summary[:400]
+
+    db.flush()
+    audit.record(db, ctx, "sales.call_logged", "call_log", call.id, metadata={"status": call.status, "duration_sec": call.duration_sec})
+    staff = db.get(User, ctx.user_id)
+    return {
+        "id": call.id,
+        "lead_id": call.lead_id,
+        "staff_id": call.staff_id,
+        "staff_name": (staff.display_name or staff.email) if staff else None,
+        "lead_name": call.lead_name,
+        "phone": call.phone,
+        "direction": call.direction,
+        "status": call.status,
+        "duration_sec": call.duration_sec,
+        "occurred_at": call.occurred_at,
+        "before_stage": call.before_stage,
+        "after_stage": call.after_stage,
+        "notes": call.notes,
+    }

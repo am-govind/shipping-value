@@ -14,6 +14,8 @@ from app.modules.sales.schemas import (
     BuyerReceiptDecision,
     BuyerReceiptIn,
     BuyerReceiptOut,
+    CallLogIn,
+    CallLogOut,
     CommissionOut,
     CommissionPayIn,
     DemandNoteListOut,
@@ -33,6 +35,7 @@ from app.modules.sales.schemas import (
     ReservationDecision,
     ReservationIn,
     ReservationOut,
+    StaffMemberOut,
     UnitIn,
     UnitOut,
 )
@@ -120,9 +123,49 @@ def get_lead_import(job_id: uuid.UUID, db: DB, ctx=requires(P.SALES_READ)):
     return service.get_lead_import(db, ctx, job_id)
 
 
+@router.get("/leads/{lead_id}", response_model=LeadOut)
+def get_lead(lead_id: uuid.UUID, db: DB, ctx=requires(P.SALES_READ)):
+    return service.get_lead(db, ctx, lead_id)
+
+
 @router.patch("/leads/{lead_id}", response_model=LeadOut)
 def update_lead(lead_id: uuid.UUID, body: LeadUpdateIn, db: DB, ctx=requires(P.SALES_WRITE)):
     return service.update_lead(db, ctx, lead_id, body)
+
+
+@router.get("/staff", response_model=list[StaffMemberOut])
+def list_staff(db: DB, ctx=requires(P.SALES_READ)):
+    return service.list_staff(db, ctx)
+
+
+@router.get("/calls")
+def list_calls(
+    db: DB,
+    ctx=requires(P.SALES_READ),
+    staff_id: uuid.UUID | None = None,
+    days: int | None = None,
+    direction: str | None = None,
+    status: str | None = None,
+    q: str | None = None,
+    min_duration_sec: int | None = None,
+    unique_only: bool = False,
+) -> dict:
+    return service.list_calls(
+        db,
+        ctx,
+        staff_id=staff_id,
+        days=days,
+        direction=direction,
+        status=status,
+        q=q,
+        min_duration_sec=min_duration_sec,
+        unique_only=unique_only,
+    )
+
+
+@router.post("/calls", response_model=CallLogOut, status_code=201)
+def create_call(body: CallLogIn, db: DB, ctx=requires(P.SALES_WRITE)):
+    return service.create_call(db, ctx, body)
 
 
 @router.get("/leads/{lead_id}/activities", response_model=list[LeadActivityOut])
