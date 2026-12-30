@@ -39,6 +39,7 @@ export interface UserSummary {
   id: UUID;
   email: string | null;
   display_name: string | null;
+  phone?: string | null;
   is_active: boolean;
 }
 
@@ -73,6 +74,98 @@ export interface OrganizationChartMember {
   role_ids?: UUID[];
   membership_is_active: boolean;
   user_is_active: boolean;
+  reports_to_id?: UUID | null;
+  reports_to_name?: string | null;
+  direct_reports_count?: number;
+}
+
+export interface StaffMemberOut {
+  membership_id: UUID;
+  user: UserSummary;
+  is_active: boolean;
+  title: string | null;
+  role_keys: string[];
+  role_ids?: UUID[];
+  branch_id: UUID | null;
+  reports_to_id?: UUID | null;
+  reports_to_name?: string | null;
+  direct_reports_count?: number;
+}
+
+export interface IntegrationItem {
+  provider: string;
+  name: string;
+  category: string;
+  method: string;
+  description: string;
+  status: "connected" | "disconnected" | "error";
+  is_active: boolean;
+  webhook_url: string;
+  webhook_secret: string;
+  has_credentials: boolean;
+  credential_fields: { key: string; label: string; type: string; placeholder: string }[];
+  default_branch_id: UUID | null;
+  default_project_id: UUID | null;
+  default_assignee_id: UUID | null;
+  last_synced_at: ISODateTime | null;
+  leads_captured: number;
+  last_error: string | null;
+}
+
+export interface IntegrationLogItem {
+  id: UUID;
+  provider: string;
+  direction: string;
+  status: string;
+  lead_id: UUID | null;
+  external_id: string | null;
+  payload_preview: string | null;
+  error: string | null;
+  created_at: ISODateTime;
+}
+
+export interface CompanySummary {
+  filters: {
+    time_range: string;
+    staff_id: string | null;
+    source: string | null;
+    primary_source: string | null;
+    staff_options: { id: string; name: string }[];
+    source_options: string[];
+    primary_source_options: string[];
+  };
+  kpis: {
+    total_leads: number;
+    unassigned_leads: number;
+    pipeline_stages: number;
+    lead_sources: number;
+    active_deals: number;
+    closed_won_deals: number;
+    properties: number;
+    owners: number;
+    calls_logged: number;
+    calls_connected: number;
+    site_visits: number;
+    whatsapp_conversations: number;
+    whatsapp_messages_sent: number;
+    whatsapp_broadcasts: number;
+  };
+  stage_distribution: { stage: string; count: number; percentage: number }[];
+  source_distribution: { source: string; count: number; percentage: number }[];
+  source_quality: { source: string; total: number; qualified: number; booked: number; lost: number; conversion_rate: number }[];
+  funnel: { stage: string; count: number; from_total_pct: number; step_pct: number }[];
+  team_performance: {
+    user_id: string;
+    name: string;
+    email: string | null;
+    leads_assigned: number;
+    calls_logged: number;
+    calls_connected: number;
+    site_visits: number;
+    deals_owned: number;
+    booked: number;
+    conversion_rate: number;
+  }[];
 }
 
 export interface OrganizationChartBranch {
@@ -977,8 +1070,69 @@ export interface SalesCommission {
   status: string; payout_reference: string | null; approved_at: string | null; paid_at: string | null; created_at: string;
 }
 export interface SalesLead {
-  id: string; name: string; email: string | null; phone: string | null; source: string; status: string;
-  broker_id: string | null; assigned_to_id: string | null; project_id: string | null; attribution_expires_at: string | null; notes: string | null;
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  alt_phone?: string | null;
+  source: string;
+  primary_source?: string;
+  status: string;
+  priority?: string;
+  broker_id: string | null;
+  assigned_to_id: string | null;
+  secondary_staff_id?: string | null;
+  project_id: string | null;
+  city?: string | null;
+  budget?: string | null;
+  listing_type?: string | null;
+  construction_status?: string | null;
+  property_type?: string | null;
+  bhk_config?: string | null;
+  tags?: string[];
+  pinned_fields?: string[];
+  is_starred?: boolean;
+  is_walk_in?: boolean;
+  latest_remark?: string | null;
+  attribution_expires_at: string | null;
+  notes: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface SalesCallLog {
+  id: string;
+  lead_id: string | null;
+  staff_id: string | null;
+  staff_name: string | null;
+  lead_name: string | null;
+  phone: string;
+  direction: "outgoing" | "incoming";
+  status: "dialed" | "answered" | "not_answered" | "missed";
+  duration_sec: number;
+  occurred_at: string;
+  before_stage: string | null;
+  after_stage: string | null;
+  notes: string | null;
+}
+
+export interface SalesCallsReport {
+  summary: {
+    total_calls: number;
+    unique_numbers: number;
+    conversation_calls: number;
+    total_duration_sec: number;
+    avg_duration_sec: number;
+    first_call_at: string | null;
+    last_call_at: string | null;
+  };
+  logs: SalesCallLog[];
+}
+
+export interface SalesStaffMember {
+  id: string;
+  display_name: string | null;
+  email: string;
 }
 export interface SalesLeadActivity {
   id: string; lead_id: string; activity_type: string; occurred_at: string; outcome: string | null;
@@ -1388,14 +1542,43 @@ export interface SalesLeadCreate {
   name: string;
   email?: string | null;
   phone?: string | null;
+  alt_phone?: string | null;
   source?: string;
+  primary_source?: string;
+  status?: string;
+  priority?: string;
   broker_id?: UUID | null;
   project_id?: UUID | null;
   assigned_to_id?: UUID | null;
+  secondary_staff_id?: UUID | null;
+  city?: string | null;
+  budget?: string | null;
+  listing_type?: string | null;
+  construction_status?: string | null;
+  property_type?: string | null;
+  bhk_config?: string | null;
+  tags?: string[];
+  is_walk_in?: boolean;
   notes?: string | null;
 }
 
-export type SalesLeadUpdate = Partial<SalesLeadCreate> & { status?: string };
+export type SalesLeadUpdate = Partial<SalesLeadCreate> & {
+  pinned_fields?: string[];
+  is_starred?: boolean;
+};
+
+export interface SalesCallCreate {
+  lead_id?: string | null;
+  lead_name?: string | null;
+  phone: string;
+  direction?: "outgoing" | "incoming";
+  status?: "dialed" | "answered" | "not_answered" | "missed";
+  duration_sec?: number;
+  occurred_at?: string;
+  before_stage?: string | null;
+  after_stage?: string | null;
+  notes?: string | null;
+}
 
 export interface SalesLeadActivityCreate {
   activity_type: string;
@@ -1432,4 +1615,157 @@ export interface SalesReceiptCreate {
   paid_at?: string;
   mode: string;
   reference: string;
+}
+
+export interface WhatsAppAccount {
+  id: UUID;
+  business_name: string;
+  waba_id: string | null;
+  phone_number_id: string | null;
+  display_phone_number: string | null;
+  webhook_verify_token: string;
+  has_access_token: boolean;
+  has_app_secret: boolean;
+  status: "disconnected" | "connected" | "error";
+  connected_at: ISODateTime | null;
+  auto_topup_enabled: boolean;
+  credit_balance: DecimalString;
+  used_credits: DecimalString;
+  currency: string;
+  category_rates: Record<string, string>;
+  profile_about: string | null;
+  profile_category: string | null;
+}
+
+export interface WhatsAppOverview {
+  account: WhatsAppAccount;
+  today: { sent: number; received: number; broadcasts: number; total: number };
+  series: { date: string; sent: number; received: number }[];
+  summary: { active_chats: number; templates: number; broadcasts: number; flows: number; credits: DecimalString; currency: string };
+}
+
+export interface WhatsAppTemplate {
+  id: UUID;
+  name: string;
+  category: "MARKETING" | "UTILITY" | "AUTHENTICATION";
+  language: string;
+  status: "APPROVED" | "PENDING" | "REJECTED";
+  header_type: "NONE" | "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT";
+  header_text: string | null;
+  header_media_url: string | null;
+  body_text: string;
+  footer_text: string | null;
+  buttons: { type?: string; text: string; url?: string; phone_number?: string }[];
+  variable_count: number;
+  sample_values: string[];
+  meta_template_id: string | null;
+  last_synced_at: ISODateTime | null;
+  updated_at: ISODateTime;
+}
+
+export interface WhatsAppFlowNode {
+  id: string;
+  type: string;
+  position: { x: number; y: number };
+  data: Record<string, unknown>;
+}
+
+export interface WhatsAppFlowEdge {
+  id: string;
+  source: string;
+  target: string;
+}
+
+export interface WhatsAppFlow {
+  id: UUID;
+  name: string;
+  description: string | null;
+  category: "incoming" | "lead_added" | "reminder" | "stage_nurture";
+  trigger_type: string;
+  trigger_config: Record<string, unknown>;
+  run_mode: "every_time" | "once";
+  is_active: boolean;
+  nodes: WhatsAppFlowNode[];
+  edges: WhatsAppFlowEdge[];
+  entered_count: number;
+  sent_count: number;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
+}
+
+export interface WhatsAppBroadcast {
+  id: UUID;
+  name: string;
+  broadcast_type: "individual" | "stage_nurturing";
+  template_id: UUID;
+  template_name: string | null;
+  status: "draft" | "scheduled" | "sending" | "sent" | "failed";
+  scheduled_at: ISODateTime | null;
+  sent_at: ISODateTime | null;
+  total_recipients: number;
+  sent_count: number;
+  delivered_count: number;
+  failed_count: number;
+  estimated_cost: DecimalString;
+  actual_cost: DecimalString;
+  created_at: ISODateTime;
+}
+
+export interface WhatsAppConversation {
+  id: UUID;
+  contact_phone: string;
+  contact_name: string | null;
+  lead_id: UUID | null;
+  last_message_at: ISODateTime | null;
+  last_message_preview: string | null;
+  unread_count: number;
+  status: string;
+  window_expires_at: ISODateTime | null;
+}
+
+export interface WhatsAppMessage {
+  id: UUID;
+  conversation_id: UUID;
+  direction: "inbound" | "outbound";
+  message_type: string;
+  body: string;
+  template_name: string | null;
+  meta_message_id: string | null;
+  status: string;
+  category: string | null;
+  cost: DecimalString;
+  broadcast_id: UUID | null;
+  flow_id: UUID | null;
+  error_message: string | null;
+  created_at: ISODateTime;
+}
+
+export interface WhatsAppBillingSummary {
+  account: WhatsAppAccount;
+  breakdown: Record<"MARKETING" | "UTILITY" | "AUTHENTICATION", { count: number; spend: DecimalString }>;
+  usage: {
+    id: UUID;
+    created_at: ISODateTime;
+    broadcast_name: string | null;
+    template_name: string | null;
+    recipient: string;
+    recipient_name: string | null;
+    message: string;
+    category: string | null;
+    cost: DecimalString;
+    status: string;
+  }[];
+}
+
+export interface WhatsAppTransaction {
+  id: UUID;
+  kind: string;
+  amount: DecimalString;
+  balance_after: DecimalString;
+  category: string | null;
+  description: string;
+  reference: string | null;
+  broadcast_id: UUID | null;
+  message_id: UUID | null;
+  created_at: ISODateTime;
 }

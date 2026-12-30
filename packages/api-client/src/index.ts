@@ -10,6 +10,7 @@ import type {
   ChatMessage,
   ChatRoom,
   ChecklistUpdate,
+  CompanySummary,
   ControlCenter,
   CrmDocument,
   DDSummary,
@@ -28,6 +29,8 @@ import type {
   Feature,
   FeatureCollection,
   FinancialSummary,
+  IntegrationItem,
+  IntegrationLogItem,
   InventoryAssignment,
   GeoJSONPolygon,
   GeoUnit,
@@ -69,6 +72,9 @@ import type {
   SalesBooking,
   SalesBroker,
   SalesBrokerCreate,
+  SalesCallCreate,
+  SalesCallLog,
+  SalesCallsReport,
   SalesCommission,
   SalesDemandNote,
   SalesLead,
@@ -86,8 +92,20 @@ import type {
   SalesReceiptCreate,
   SalesReservation,
   SalesReservationCreate,
+  SalesStaffMember,
   SalesUnit,
   SalesUnitCreate,
+  WhatsAppAccount,
+  WhatsAppBillingSummary,
+  WhatsAppBroadcast,
+  WhatsAppConversation,
+  WhatsAppFlow,
+  WhatsAppFlowEdge,
+  WhatsAppFlowNode,
+  WhatsAppMessage,
+  WhatsAppOverview,
+  WhatsAppTemplate,
+  WhatsAppTransaction,
   SiteData,
   SiteDetail,
   SiteRecord,
@@ -150,7 +168,8 @@ export function createApiClient(opts: ClientOptions) {
       get: () => http.get<Tenant>(v("/tenant")),
       updateSettings: (settings: Body) => http.patch(v("/tenant/settings"), { settings }),
       users: () => http.get<UserSummary[]>(v("/tenant/users")),
-      members: () => http.get<{ membership_id: string; user: UserSummary; is_active: boolean; title: string | null; role_keys: string[]; role_ids?: string[]; branch_id: string | null }[]>(v("/tenant/members")),
+      members: () => http.get<{ membership_id: string; user: UserSummary; is_active: boolean; title: string | null; role_keys: string[]; role_ids?: string[]; branch_id: string | null; reports_to_id?: string | null; reports_to_name?: string | null; direct_reports_count?: number }[]>(v("/tenant/members")),
+      createMember: (body: Body) => http.post<{ membership_id: string; user: UserSummary; is_active: boolean; title: string | null; role_keys: string[]; role_ids?: string[]; branch_id: string | null; reports_to_id?: string | null; reports_to_name?: string | null; direct_reports_count?: number }>(v("/tenant/members"), body),
       updateMember: (id: string, body: Body) => http.patch(v(`/tenant/members/${id}`), body),
       deleteMember: (id: string) => http.del<void>(v(`/tenant/members/${id}`)),
       invitations: () => http.get<{ id: string; email: string; role_keys: string[]; branch_id: string | null; accepted_at: string | null; created_at: string }[]>(v("/tenant/invitations")),
@@ -371,8 +390,12 @@ export function createApiClient(opts: ClientOptions) {
       approveCommission: (id: string) => http.post<SalesCommission>(v(`/sales/commissions/${id}/approve`)),
       payCommission: (id: string, payout_reference: string) => http.post<SalesCommission>(v(`/sales/commissions/${id}/pay`), { payout_reference }),
       leads: () => http.get<SalesLead[]>(v("/sales/leads")),
+      lead: (id: string) => http.get<SalesLead>(v(`/sales/leads/${id}`)),
       createLead: (body: SalesLeadCreate) => http.post<SalesLead>(v("/sales/leads"), body),
       updateLead: (id: string, body: SalesLeadUpdate) => http.patch<SalesLead>(v(`/sales/leads/${id}`), body),
+      staff: () => http.get<SalesStaffMember[]>(v("/sales/staff")),
+      calls: (q?: Query) => http.get<SalesCallsReport>(v("/sales/calls"), q),
+      createCall: (body: SalesCallCreate) => http.post<SalesCallLog>(v("/sales/calls"), body),
       leadActivities: (leadId: string) => http.get<SalesLeadActivity[]>(v(`/sales/leads/${leadId}/activities`)),
       createLeadActivity: (leadId: string, body: SalesLeadActivityCreate) => http.post<SalesLeadActivity>(v(`/sales/leads/${leadId}/activities`), body),
       importLeads: (form: FormData) => http.upload<LeadImportJob>(v("/sales/leads/import"), form),
@@ -420,6 +443,17 @@ export function createApiClient(opts: ClientOptions) {
       dueDiligencePdfUrl: (dealId: string) => http.downloadUrl(v(`/reports/deals/${dealId}/due-diligence.pdf`)),
       pipeline: (q?: Query) => http.get<Pipeline>(v("/reports/pipeline"), q),
       dashboard: () => http.get<Dashboard>(v("/reports/dashboard")),
+      companySummary: (q?: Query) => http.get<CompanySummary>(v("/reports/company-summary"), q),
+      companySummaryCsvUrl: (q?: Query) => {
+        const params = new URLSearchParams();
+        if (q) {
+          Object.entries(q).forEach(([k, val]) => {
+            if (val !== undefined && val !== null && val !== "") params.set(k, String(val));
+          });
+        }
+        const qs = params.toString();
+        return http.downloadUrl(v(`/reports/company-summary.csv${qs ? `?${qs}` : ""}`));
+      },
       priorityQueue: () => http.get<PriorityQueue>(v("/reports/priority-queue")),
       mapLayers: () => http.get<FeatureCollection<ParcelFeatureProps>>(v("/reports/map-layers")),
     },
@@ -452,6 +486,68 @@ export function createApiClient(opts: ClientOptions) {
     sync: {
       push: (ops: SyncOp[]) => http.post<SyncResult[]>(v("/sync/push"), { ops }),
       pull: (since?: string) => http.get<SyncPull>(v("/sync/pull"), { since }),
+    },
+
+    whatsapp: {
+      overview: (days = 7) => http.get<WhatsAppOverview>(v("/whatsapp/overview"), { days }),
+      profile: () => http.get<WhatsAppAccount>(v("/whatsapp/profile")),
+      updateProfile: (body: Body) => http.put<WhatsAppAccount>(v("/whatsapp/profile"), body),
+      templates: (q?: Query) => http.get<WhatsAppTemplate[]>(v("/whatsapp/templates"), q),
+      createTemplate: (body: Body) => http.post<WhatsAppTemplate>(v("/whatsapp/templates"), body),
+      syncTemplates: () => http.post<{ synced: number; total: number }>(v("/whatsapp/templates/sync"), {}),
+      deleteTemplate: (id: string) => http.del(v(`/whatsapp/templates/${id}`)),
+      conversations: () => http.get<WhatsAppConversation[]>(v("/whatsapp/conversations")),
+      startConversation: (body: { phone: string; contact_name?: string; lead_id?: string }) =>
+        http.post<WhatsAppConversation>(v("/whatsapp/conversations/start"), body),
+      messages: (convId: string) => http.get<WhatsAppMessage[]>(v(`/whatsapp/conversations/${convId}/messages`)),
+      sendMessage: (convId: string, body: { body?: string; template_id?: string; variables?: string[] }) =>
+        http.post<WhatsAppMessage>(v(`/whatsapp/conversations/${convId}/messages`), body),
+      broadcasts: (q?: Query) => http.get<WhatsAppBroadcast[]>(v("/whatsapp/broadcasts"), q),
+      estimateBroadcast: (template_id: string, recipient_count: number) =>
+        http.post<{ unit_cost: string; recipient_count: number; estimated_cost: string; currency: string }>(
+          v("/whatsapp/broadcasts/estimate"),
+          { template_id, recipient_count },
+        ),
+      createBroadcast: (body: Body) => http.post<WhatsAppBroadcast>(v("/whatsapp/broadcasts"), body),
+      sendBroadcast: (id: string) => http.post<WhatsAppBroadcast>(v(`/whatsapp/broadcasts/${id}/send`), {}),
+      flows: (q?: Query) => http.get<WhatsAppFlow[]>(v("/whatsapp/flows"), q),
+      getFlow: (id: string) => http.get<WhatsAppFlow>(v(`/whatsapp/flows/${id}`)),
+      createFlow: (body: Body) => http.post<WhatsAppFlow>(v("/whatsapp/flows"), body),
+      updateFlow: (id: string, body: Body) => http.patch<WhatsAppFlow>(v(`/whatsapp/flows/${id}`), body),
+      deleteFlow: (id: string) => http.del(v(`/whatsapp/flows/${id}`)),
+      generateFlow: (description: string, preset?: string) =>
+        http.post<{ name: string; nodes: WhatsAppFlowNode[]; edges: WhatsAppFlowEdge[]; summary: string }>(
+          v("/whatsapp/flows/generate-from-text"),
+          { description, preset },
+        ),
+      simulateFlow: (id: string, message: string, session_state: Record<string, unknown>) =>
+        http.post<{
+          replies: { type: string; text: string; buttons?: string[]; items?: string[]; node_id: string }[];
+          crm_actions: Record<string, unknown>[];
+          waiting_for_reply: boolean;
+          completed: boolean;
+          session_state: Record<string, unknown>;
+        }>(v(`/whatsapp/flows/${id}/simulate`), { message, session_state }),
+      billing: () => http.get<WhatsAppBillingSummary>(v("/whatsapp/billing")),
+      addCredits: (body: { amount: string; reference?: string; description?: string }) =>
+        http.post<{ account: WhatsAppAccount; transaction: WhatsAppTransaction }>(v("/whatsapp/billing/credits"), body),
+      transactions: () => http.get<WhatsAppTransaction[]>(v("/whatsapp/transactions")),
+      apiDocs: () =>
+        http.get<{
+          webhook_url: string;
+          verify_token: string;
+          phone_number_id: string | null;
+          waba_id: string | null;
+          send_endpoint: string;
+          broadcast_endpoint: string;
+        }>(v("/whatsapp/api-docs")),
+    },
+
+    integrations: {
+      list: () => http.get<IntegrationItem[]>(v("/integrations")),
+      update: (provider: string, body: Body) => http.put<IntegrationItem>(v(`/integrations/${provider}`), body),
+      test: (provider: string) => http.post<{ ok: boolean; lead_id: string | null; message: string }>(v(`/integrations/${provider}/test`), {}),
+      logs: (provider: string) => http.get<IntegrationLogItem[]>(v(`/integrations/${provider}/logs`)),
     },
   };
 }
@@ -486,4 +582,15 @@ export type {
   SyncPull,
   SyncResult,
   Tenant,
+  WhatsAppAccount,
+  WhatsAppBillingSummary,
+  WhatsAppBroadcast,
+  WhatsAppConversation,
+  WhatsAppFlow,
+  WhatsAppFlowEdge,
+  WhatsAppFlowNode,
+  WhatsAppMessage,
+  WhatsAppOverview,
+  WhatsAppTemplate,
+  WhatsAppTransaction,
 } from "@landcrm/domain";
