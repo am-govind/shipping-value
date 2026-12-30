@@ -102,6 +102,19 @@ class MemberOut(BaseModel):
     role_keys: list[str]
     role_ids: list[uuid.UUID] = Field(default_factory=list)
     branch_id: uuid.UUID | None = None
+    reports_to_id: uuid.UUID | None = None
+    reports_to_name: str | None = None
+    direct_reports_count: int = 0
+
+
+class MemberCreate(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    display_name: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=40)
+    title: str | None = Field(default=None, max_length=200)
+    role_keys: list[str] = Field(default_factory=lambda: ["salesperson"])
+    branch_id: uuid.UUID | None = None
+    reports_to_id: uuid.UUID | None = None
 
 
 class OrganizationChartMember(BaseModel):
@@ -116,6 +129,9 @@ class OrganizationChartMember(BaseModel):
     role_ids: list[uuid.UUID] = Field(default_factory=list)
     membership_is_active: bool
     user_is_active: bool
+    reports_to_id: uuid.UUID | None = None
+    reports_to_name: str | None = None
+    direct_reports_count: int = 0
 
 
 class OrganizationChartInvitation(BaseModel):
@@ -156,6 +172,9 @@ class MemberUpdate(BaseModel):
     is_active: bool | None = None
     title: str | None = None
     branch_id: uuid.UUID | None = None
+    reports_to_id: uuid.UUID | None = None
+    display_name: str | None = None
+    phone: str | None = None
 
 
 class InvitationCreate(BaseModel):

@@ -69,6 +69,7 @@ class TenantMembership(IdMixin, TimestampMixin, Base):
     title: Mapped[str | None] = mapped_column(String(200))
     invited_by_id: Mapped[uuid.UUID | None] = uuid_fk("users.id", index=False)
     branch_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("branches.id", ondelete="SET NULL"), index=True)
+    reports_to_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("tenant_memberships.id", ondelete="SET NULL"), index=True)
 
     user: Mapped[User] = relationship(back_populates="memberships", foreign_keys=[user_id])
     roles: Mapped[list["MembershipRole"]] = relationship(cascade="all, delete-orphan", lazy="selectin")

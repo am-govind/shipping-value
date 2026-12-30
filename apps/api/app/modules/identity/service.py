@@ -341,3 +341,396 @@ def invite(session: Session, ctx: RequestContext, *, email: str, role_keys: list
     tenant = session.get(Tenant, tenant_id)
     inv.email_queued = queue_invitation_email(session, inv, tenant.name if tenant else "your company")
     return inv
+
+
+def _guard_platform_user_scope(ctx: RequestContext) -> None:
+    if ctx.is_system_admin:
+        raise Forbidden("Platform administrators manage tenant administrators from platform administration")
+
+
+def validate_reports_to(
+    session: Session,
+    tenant_id: uuid.UUID,
+    membership_id: uuid.UUID | None,
+    reports_to_id: uuid.UUID | None,
+) -> None:
+    if reports_to_id is None:
+        return
+    if membership_id is not None and reports_to_id == membership_id:
+        raise ValidationFailed("A staff member cannot report to themselves")
+    mgr = session.scalar(
+        select(TenantMembership).where(TenantMembership.id == reports_to_id, TenantMembership.tenant_id == tenant_id)
+    )
+    if mgr is None:
+        raise NotFound("Manager membership not found")
+    if membership_id is not None:
+        visited = {membership_id}
+        curr = mgr
+        while curr is not None:
+            if curr.id in visited:
+                raise ValidationFailed("Circular reporting hierarchy is not allowed")
+            visited.add(curr.id)
+            curr = (
+                session.scalar(
+                    select(TenantMembership).where(
+                        TenantMembership.id == curr.reports_to_id,
+                        TenantMembership.tenant_id == tenant_id,
+                    )
+                )
+                if curr.reports_to_id
+                else None
+            )
+
+
+def _serialize_member(
+    session: Session,
+    m: TenantMembership,
+    mgr_names: dict[uuid.UUID, str],
+    counts: dict[uuid.UUID, int],
+):
+    from app.modules.identity.schemas import MemberOut, UserOut
+
+    return MemberOut(
+        membership_id=m.id,
+        user=UserOut.model_validate(m.user),
+        is_active=m.is_active,
+        title=m.title,
+        role_keys=get_membership_role_keys(session, m.id),
+        role_ids=get_membership_role_ids(session, m.id),
+        branch_id=m.branch_id,
+        reports_to_id=m.reports_to_id,
+        reports_to_name=mgr_names.get(m.reports_to_id) if m.reports_to_id else None,
+        direct_reports_count=counts.get(m.id, 0),
+    )
+
+
+def list_members(session: Session, ctx: RequestContext) -> list:
+    from sqlalchemy.orm import selectinload
+    from app.modules.identity.schemas import MemberOut, UserOut
+
+    if ctx.tenant_id is None:
+        return []
+    stmt = (
+        select(TenantMembership)
+        .join(User, User.id == TenantMembership.user_id)
+        .where(TenantMembership.tenant_id == ctx.tenant_id, User.is_system_admin.is_(False))
+        .options(selectinload(TenantMembership.user), selectinload(TenantMembership.roles).selectinload(MembershipRole.role))
+    )
+    rows = session.scalars(stmt).all()
+    mgr_names = {m.id: (m.user.display_name or m.user.email or "Staff") for m in rows}
+    counts: dict[uuid.UUID, int] = {}
+    for m in rows:
+        if m.reports_to_id:
+            counts[m.reports_to_id] = counts.get(m.reports_to_id, 0) + 1
+    return [
+        MemberOut(
+            membership_id=m.id,
+            user=UserOut.model_validate(m.user),
+            is_active=m.is_active,
+            title=m.title,
+            role_keys=sorted(r.role.key for r in m.roles if r.role),
+            role_ids=[r.role_id for r in m.roles if r.role_id],
+            branch_id=m.branch_id,
+            reports_to_id=m.reports_to_id,
+            reports_to_name=mgr_names.get(m.reports_to_id) if m.reports_to_id else None,
+            direct_reports_count=counts.get(m.id, 0),
+        )
+        for m in rows
+    ]
+
+
+def create_member(session: Session, ctx: RequestContext, body) -> object:
+    from sqlalchemy import func
+    from sqlalchemy.orm import selectinload
+    from app.modules.branches.models import Branch
+
+    _guard_platform_user_scope(ctx)
+    tenant_id = ctx.require_tenant()
+    clean_email = body.email.strip().lower()
+    validate_reports_to(session, tenant_id, None, body.reports_to_id)
+
+    user = session.scalar(select(User).where(func.lower(User.email) == clean_email))
+    if user is None:
+        user = User(
+            oidc_issuer="local-staff",
+            oidc_subject=clean_email,
+            email=clean_email,
+            email_verified=False,
+            display_name=body.display_name or clean_email.split("@")[0].title(),
+            phone=body.phone,
+            is_active=True,
+        )
+        session.add(user)
+        session.flush()
+    else:
+        existing = session.scalar(
+            select(TenantMembership).where(TenantMembership.tenant_id == tenant_id, TenantMembership.user_id == user.id)
+        )
+        if existing is not None:
+            raise ValidationFailed("User is already a member of this organization")
+        if body.display_name:
+            user.display_name = body.display_name
+        if body.phone:
+            user.phone = body.phone
+
+    branch_id = body.branch_id
+    if branch_id is not None:
+        branch = session.scalar(
+            select(Branch).where(Branch.id == branch_id, Branch.tenant_id == tenant_id, Branch.is_active.is_(True))
+        )
+        if branch is None:
+            raise NotFound("Branch not found")
+
+    m = TenantMembership(
+        tenant_id=tenant_id,
+        user_id=user.id,
+        is_active=True,
+        title=body.title,
+        branch_id=branch_id,
+        reports_to_id=body.reports_to_id,
+        invited_by_id=ctx.user_id,
+    )
+    session.add(m)
+    session.flush()
+    role_keys = set_membership_roles(session, m, role_keys=body.role_keys or ["salesperson"])
+    session.flush()
+    audit.record(session, ctx, "membership.created", "tenant_membership", m.id, metadata={"email": clean_email, "roles": role_keys})
+    mgr = (
+        session.scalar(select(TenantMembership).where(TenantMembership.id == m.reports_to_id).options(selectinload(TenantMembership.user)))
+        if m.reports_to_id
+        else None
+    )
+    mgr_names = {mgr.id: (mgr.user.display_name or mgr.user.email or "Staff")} if mgr else {}
+    return _serialize_member(session, m, mgr_names, {})
+
+
+def update_member(session: Session, ctx: RequestContext, membership_id: uuid.UUID, body) -> object:
+    from sqlalchemy import func
+    from sqlalchemy.orm import selectinload
+    from app.modules.branches.models import Branch
+
+    _guard_platform_user_scope(ctx)
+    m = session.scalar(
+        select(TenantMembership).where(TenantMembership.id == membership_id).options(selectinload(TenantMembership.user))
+    )
+    if m is None or m.tenant_id != ctx.tenant_id or m.user.is_system_admin:
+        raise NotFound("Member not found")
+
+    before_role_keys = get_membership_role_keys(session, m.id)
+    before_role_ids = get_membership_role_ids(session, m.id)
+    before = {
+        "roles": before_role_keys,
+        "role_ids": [str(i) for i in before_role_ids],
+        "is_active": m.is_active,
+        "title": m.title,
+        "reports_to_id": str(m.reports_to_id) if m.reports_to_id else None,
+    }
+
+    if "branch_id" in body.model_fields_set:
+        branch = (
+            session.scalar(
+                select(Branch).where(Branch.id == body.branch_id, Branch.tenant_id == ctx.require_tenant(), Branch.is_active.is_(True))
+            )
+            if body.branch_id
+            else None
+        )
+        if body.branch_id is not None and branch is None:
+            raise NotFound("Branch not found")
+        m.branch_id = body.branch_id
+
+    if "reports_to_id" in body.model_fields_set:
+        validate_reports_to(session, ctx.require_tenant(), m.id, body.reports_to_id)
+        m.reports_to_id = body.reports_to_id
+
+    if body.display_name is not None:
+        m.user.display_name = body.display_name
+    if body.phone is not None:
+        m.user.phone = body.phone
+
+    current_role_keys: list[str] = before_role_keys
+    if body.role_ids is not None or body.role_keys is not None:
+        if m.user_id == ctx.user_id:
+            requested_keys = set(body.role_keys or [])
+            if body.role_ids is not None and body.role_ids:
+                requested_keys |= set(
+                    session.scalars(select(Role.key).where(Role.tenant_id == ctx.require_tenant(), Role.id.in_(body.role_ids))).all()
+                )
+            if requested_keys != set(before_role_keys):
+                raise Forbidden("You cannot modify your own roles or permissions")
+        current_role_keys = set_membership_roles(session, m, role_keys=body.role_keys, role_ids=body.role_ids)
+
+    if body.is_active is not None:
+        if m.user_id == ctx.user_id and not body.is_active:
+            raise ValidationFailed("You cannot deactivate yourself")
+        m.is_active = body.is_active
+    if body.title is not None:
+        m.title = body.title
+
+    if set(current_role_keys).intersection({"broker", "salesperson", "accounts"}) and m.branch_id is None:
+        raise ValidationFailed("Branch-scoped roles require an assigned branch")
+
+    session.flush()
+    after_role_keys = get_membership_role_keys(session, m.id)
+    after_role_ids = get_membership_role_ids(session, m.id)
+    after = {
+        "roles": after_role_keys,
+        "role_ids": [str(i) for i in after_role_ids],
+        "is_active": m.is_active,
+        "title": m.title,
+        "branch_id": str(m.branch_id) if m.branch_id else None,
+        "reports_to_id": str(m.reports_to_id) if m.reports_to_id else None,
+    }
+    audit.record(session, ctx, "membership.updated", "tenant_membership", m.id, changes={"from": before, "to": after})
+    mgr = (
+        session.scalar(select(TenantMembership).where(TenantMembership.id == m.reports_to_id).options(selectinload(TenantMembership.user)))
+        if m.reports_to_id
+        else None
+    )
+    mgr_names = {mgr.id: (mgr.user.display_name or mgr.user.email or "Staff")} if mgr else {}
+    cnt = int(session.scalar(select(func.count(TenantMembership.id)).where(TenantMembership.reports_to_id == m.id)) or 0)
+    return _serialize_member(session, m, mgr_names, {m.id: cnt})
+
+
+def build_organization_chart(session: Session, ctx: RequestContext):
+    """Deep org-chart builder: enforces role/tenant scope, counts reporting lines, partitions branches."""
+    from sqlalchemy.orm import selectinload
+
+    from app.modules.branches.models import Branch
+    from app.modules.identity.schemas import (
+        OrganizationChartBranch,
+        OrganizationChartInvitation,
+        OrganizationChartMember,
+        OrganizationChartOut,
+        OrganizationChartTenant,
+    )
+
+    if not ctx.is_system_admin and "tenant_admin" not in ctx.role_keys:
+        raise Forbidden("Tenant administrator or system administrator access required")
+
+    tenant_stmt = select(Tenant).order_by(Tenant.name)
+    if not ctx.is_system_admin:
+        tenant_id = ctx.require_tenant()
+        active_membership = session.scalar(
+            select(TenantMembership.id).where(
+                TenantMembership.user_id == ctx.user_id,
+                TenantMembership.tenant_id == tenant_id,
+                TenantMembership.is_active.is_(True),
+            )
+        )
+        if active_membership is None:
+            raise Forbidden("Organization chart is only available to active members of this tenant")
+        tenant_stmt = tenant_stmt.where(Tenant.id == tenant_id)
+
+    tenants = session.scalars(tenant_stmt).all()
+    tenant_ids = [tenant.id for tenant in tenants]
+    if not tenant_ids:
+        return OrganizationChartOut(tenants=[])
+
+    branches_by_tenant: dict[uuid.UUID, list[Branch]] = {tenant_id: [] for tenant_id in tenant_ids}
+    for branch in session.scalars(select(Branch).where(Branch.tenant_id.in_(tenant_ids)).order_by(Branch.name)):
+        branches_by_tenant[branch.tenant_id].append(branch)
+
+    member_rows = session.scalars(
+        select(TenantMembership)
+        .join(User, User.id == TenantMembership.user_id)
+        .where(TenantMembership.tenant_id.in_(tenant_ids), User.is_system_admin.is_(False))
+        .options(selectinload(TenantMembership.user), selectinload(TenantMembership.roles).selectinload(MembershipRole.role))
+        .order_by(TenantMembership.created_at, User.display_name)
+    ).all()
+    invitations = session.scalars(
+        select(TenantInvitation)
+        .where(TenantInvitation.tenant_id.in_(tenant_ids), TenantInvitation.accepted_at.is_(None))
+        .order_by(TenantInvitation.created_at, TenantInvitation.email)
+    ).all()
+
+    members_by_tenant: dict[uuid.UUID, list[OrganizationChartMember]] = {tenant_id: [] for tenant_id in tenant_ids}
+    membership_by_id = {membership.id: membership for membership in member_rows}
+    reports_count: dict[uuid.UUID, int] = {}
+    for membership in member_rows:
+        if membership.reports_to_id:
+            reports_count[membership.reports_to_id] = reports_count.get(membership.reports_to_id, 0) + 1
+    for membership in member_rows:
+        mgr = membership_by_id.get(membership.reports_to_id) if membership.reports_to_id else None
+        members_by_tenant[membership.tenant_id].append(
+            OrganizationChartMember(
+                membership_id=membership.id,
+                user_id=membership.user.id,
+                display_name=membership.user.display_name,
+                email=membership.user.email,
+                phone=membership.user.phone,
+                last_login_at=membership.user.last_login_at,
+                title=membership.title,
+                role_keys=sorted(role.role.key for role in membership.roles if role.role),
+                role_ids=[role.role_id for role in membership.roles if role.role_id],
+                membership_is_active=membership.is_active,
+                user_is_active=membership.user.is_active,
+                reports_to_id=membership.reports_to_id,
+                reports_to_name=(mgr.user.display_name or mgr.user.email) if mgr else None,
+                direct_reports_count=reports_count.get(membership.id, 0),
+            )
+        )
+
+    invites_by_tenant: dict[uuid.UUID, list[OrganizationChartInvitation]] = {tenant_id: [] for tenant_id in tenant_ids}
+    for invitation in invitations:
+        invites_by_tenant[invitation.tenant_id].append(
+            OrganizationChartInvitation(
+                id=invitation.id,
+                email=invitation.email,
+                role_keys=sorted(invitation.role_keys or []),
+                created_at=invitation.created_at,
+                expires_at=invitation.expires_at,
+            )
+        )
+
+    tenant_charts = []
+    for tenant in tenants:
+        branches = branches_by_tenant[tenant.id]
+        member_by_id = {member.membership_id: member for member in members_by_tenant[tenant.id]}
+        invitation_by_id = {invitation.id: invitation for invitation in invites_by_tenant[tenant.id]}
+        members_by_branch: dict[uuid.UUID, list[OrganizationChartMember]] = {branch.id: [] for branch in branches}
+        leadership = []
+        unassigned_members = []
+        for membership in member_rows:
+            if membership.tenant_id != tenant.id:
+                continue
+            member = member_by_id[membership.id]
+            if "tenant_admin" in member.role_keys:
+                leadership.append(member)
+                continue
+            if membership.branch_id in members_by_branch:
+                members_by_branch[membership.branch_id].append(member)
+            else:
+                unassigned_members.append(member)
+        invitations_by_branch: dict[uuid.UUID, list[OrganizationChartInvitation]] = {branch.id: [] for branch in branches}
+        unassigned_invitations = []
+        for invitation in invitations:
+            if invitation.tenant_id != tenant.id:
+                continue
+            invitation_out = invitation_by_id[invitation.id]
+            if invitation.branch_id in invitations_by_branch:
+                invitations_by_branch[invitation.branch_id].append(invitation_out)
+            else:
+                unassigned_invitations.append(invitation_out)
+        tenant_charts.append(
+            OrganizationChartTenant(
+                id=tenant.id,
+                name=tenant.name,
+                slug=tenant.slug,
+                is_active=tenant.is_active,
+                leadership=leadership,
+                branches=[
+                    OrganizationChartBranch(
+                        id=branch.id,
+                        code=branch.code,
+                        name=branch.name,
+                        is_active=branch.is_active,
+                        members=members_by_branch[branch.id],
+                        invitations=invitations_by_branch[branch.id],
+                    )
+                    for branch in branches
+                ],
+                unassigned_members=unassigned_members,
+                unassigned_invitations=unassigned_invitations,
+            )
+        )
+    return OrganizationChartOut(tenants=tenant_charts)
