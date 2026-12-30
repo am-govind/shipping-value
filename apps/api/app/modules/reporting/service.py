@@ -666,3 +666,161 @@ def due_diligence_checklist_pdf(db: Session, ctx: RequestContext, deal_id: uuid.
     )
     filename = f"due-diligence-{deal.code}.pdf".replace(" ", "-")
     return pdf_bytes, filename
+
+
+def _time_range_cutoff(time_range: str) -> datetime | None:
+    now = utcnow()
+    if time_range == "7d":
+        return now - timedelta(days=7)
+    if time_range == "30d":
+        return now - timedelta(days=30)
+    if time_range == "90d":
+        return now - timedelta(days=90)
+    if time_range == "this_month":
+        return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return None
+
+
+def company_summary(
+    db: Session,
+    ctx: RequestContext,
+    *,
+    time_range: str = "this_month",
+    staff_id: uuid.UUID | None = None,
+    source: str | None = None,
+    primary_source: str | None = None,
+) -> dict:
+    from app.modules.identity.models import TenantMembership
+    from app.modules.owners.models import Owner
+    from app.modules.sales.metrics import get_lead_and_call_metrics
+    from app.modules.whatsapp import service as whatsapp_service
+
+    tenant_id = ctx.require_tenant()
+    cutoff = _time_range_cutoff(time_range)
+
+    # Filter options (tenant-scoped)
+    staff_rows = list(
+        db.scalars(
+            select(User)
+            .join(TenantMembership, TenantMembership.user_id == User.id)
+            .where(TenantMembership.tenant_id == tenant_id, User.is_system_admin.is_(False))
+            .order_by(User.display_name, User.email)
+        ).all()
+    )
+    staff_map = {u.id: (u.display_name or u.email or "Staff") for u in staff_rows}
+
+    sales_metrics = get_lead_and_call_metrics(
+        db,
+        ctx,
+        cutoff=cutoff,
+        staff_id=staff_id,
+        source=source,
+        primary_source=primary_source,
+    )
+    leads = sales_metrics["leads"]
+    calls = sales_metrics["calls"]
+
+    deals = list(db.scalars(select(Deal).where(Deal.tenant_id == tenant_id, branch_filter(Deal, ctx))).all())
+    deals_filtered = [d for d in deals if _aware(d.created_at) >= cutoff] if cutoff else deals
+
+    properties_count = int(db.scalar(select(func.count(Property.id)).where(Property.tenant_id == tenant_id)) or 0)
+    owners_count = int(db.scalar(select(func.count(Owner.id)).where(Owner.tenant_id == tenant_id)) or 0)
+    visits = list(db.scalars(select(SiteVisit).where(SiteVisit.tenant_id == tenant_id, branch_filter(SiteVisit, ctx))).all())
+    visits_filtered = [v for v in visits if _aware(v.created_at) >= cutoff] if cutoff else visits
+
+    wa_metrics = whatsapp_service.get_messaging_metrics(db, tenant_id)
+
+    # Team performance leaderboard
+    team_performance = []
+    for u in staff_rows:
+        if staff_id and u.id != staff_id:
+            continue
+        u_leads = [l for l in leads if l.assigned_to_id == u.id or l.secondary_staff_id == u.id]
+        u_calls = [c for c in calls if c.staff_id == u.id]
+        u_visits = [v for v in visits_filtered if v.created_by_id == u.id]
+        u_deals = [d for d in deals_filtered if d.created_by_id == u.id]
+        u_booked = sum(1 for l in u_leads if l.status == "booked")
+        team_performance.append({
+            "user_id": str(u.id),
+            "name": u.display_name or u.email or "Staff",
+            "email": u.email,
+            "leads_assigned": len(u_leads),
+            "calls_logged": len(u_calls),
+            "calls_connected": sum(1 for c in u_calls if c.status in ("answered", "connected")),
+            "site_visits": len(u_visits),
+            "deals_owned": len(u_deals),
+            "booked": u_booked,
+            "conversion_rate": round((u_booked / len(u_leads)) * 100, 1) if u_leads else 0.0,
+        })
+    team_performance.sort(key=lambda r: (-r["booked"], -r["leads_assigned"], -r["calls_logged"]))
+
+    return {
+        "filters": {
+            "time_range": time_range,
+            "staff_id": str(staff_id) if staff_id else None,
+            "source": source,
+            "primary_source": primary_source,
+            "staff_options": [{"id": str(u.id), "name": staff_map[u.id]} for u in staff_rows],
+            "source_options": sales_metrics["source_options"],
+            "primary_source_options": sales_metrics["primary_source_options"],
+        },
+        "kpis": {
+            "total_leads": sales_metrics["total_leads"],
+            "unassigned_leads": sales_metrics["unassigned_leads"],
+            "pipeline_stages": sales_metrics["pipeline_stages"],
+            "lead_sources": sales_metrics["lead_sources"],
+            "active_deals": sum(1 for d in deals_filtered if d.status == "active"),
+            "closed_won_deals": sum(1 for d in deals_filtered if d.status == "closed_won"),
+            "properties": properties_count,
+            "owners": owners_count,
+            "calls_logged": sales_metrics["calls_logged"],
+            "calls_connected": sales_metrics["calls_connected"],
+            "site_visits": len(visits_filtered),
+            **wa_metrics,
+        },
+        "stage_distribution": sales_metrics["stage_distribution"],
+        "source_distribution": sales_metrics["source_distribution"],
+        "source_quality": sales_metrics["source_quality"],
+        "funnel": sales_metrics["funnel"],
+        "team_performance": team_performance,
+    }
+
+
+def company_summary_csv(
+    db: Session,
+    ctx: RequestContext,
+    *,
+    time_range: str = "this_month",
+    staff_id: uuid.UUID | None = None,
+    source: str | None = None,
+    primary_source: str | None = None,
+) -> tuple[bytes, str]:
+    import csv
+    import io
+
+    data = company_summary(
+        db,
+        ctx,
+        time_range=time_range,
+        staff_id=staff_id,
+        source=source,
+        primary_source=primary_source,
+    )
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Section", "Metric / Name", "Count / Value", "Extra"])
+    for k, v in data["kpis"].items():
+        w.writerow(["KPI", k, v, ""])
+    w.writerow([])
+    w.writerow(["Stage Distribution", "Stage", "Count", "Percentage"])
+    for s in data["stage_distribution"]:
+        w.writerow(["Stage", s["stage"], s["count"], f"{s['percentage']}%"])
+    w.writerow([])
+    w.writerow(["Source Quality", "Source", "Total", "Qualified / Booked / Conv%"])
+    for sq in data["source_quality"]:
+        w.writerow(["Source", sq["source"], sq["total"], f"{sq['qualified']} qual / {sq['booked']} booked / {sq['conversion_rate']}%"])
+    w.writerow([])
+    w.writerow(["Team Performance", "Staff", "Leads", "Calls / Visits / Deals / Booked"])
+    for t in data["team_performance"]:
+        w.writerow(["Team", t["name"], t["leads_assigned"], f"{t['calls_logged']} calls / {t['site_visits']} visits / {t['deals_owned']} deals / {t['booked']} booked"])
+    return buf.getvalue().encode("utf-8"), f"company-summary-{time_range}.csv"

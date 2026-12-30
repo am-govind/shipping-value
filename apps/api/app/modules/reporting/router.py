@@ -24,6 +24,49 @@ def dashboard(db: DB, ctx=requires(P.REPORT_READ)):
     return service.dashboard(db, ctx)
 
 
+@router.get("/company-summary")
+def company_summary(
+    db: DB,
+    time_range: str = "this_month",
+    staff_id: uuid.UUID | None = None,
+    source: str | None = None,
+    primary_source: str | None = None,
+    ctx=requires(P.REPORT_READ),
+):
+    return service.company_summary(
+        db,
+        ctx,
+        time_range=time_range,
+        staff_id=staff_id,
+        source=source,
+        primary_source=primary_source,
+    )
+
+
+@router.get("/company-summary.csv")
+def company_summary_csv(
+    db: DB,
+    time_range: str = "this_month",
+    staff_id: uuid.UUID | None = None,
+    source: str | None = None,
+    primary_source: str | None = None,
+    ctx=requires(P.REPORT_READ),
+):
+    csv_bytes, filename = service.company_summary_csv(
+        db,
+        ctx,
+        time_range=time_range,
+        staff_id=staff_id,
+        source=source,
+        primary_source=primary_source,
+    )
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/priority-queue")
 def priority_queue(db: DB, ctx: TenantCtx):
     return service.priority_queue(db, ctx)
