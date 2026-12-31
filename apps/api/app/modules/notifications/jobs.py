@@ -10,5 +10,6 @@ def send_email(_session, job: BackgroundJob) -> dict:
     email_channel.send(
         payload["to"], subject=payload["subject"], body=payload["text"],
         html=payload.get("html"), idempotency_key=str(job.id),
+        provider=payload.get("provider"),
     )
     return {"sent": True}

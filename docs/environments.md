@@ -41,8 +41,11 @@ formal meaning. Use the setting name exactly as shown in the environment file.
 | `CORS_ORIGINS` | JSON array of allowed browser origins | `["https://app.example.com"]` |
 | `PUBLIC_API_URL` | Public base URL of the API | `https://api.example.com` |
 | `WEB_APP_URL` | Public base URL of the browser app | `https://app.example.com` |
-| `BREVO_API_KEY` | Brevo transactional email API key; secret, API and worker only | Unset disables email delivery |
+| `RESEND_API_KEY` | Resend transactional email API key; secret, API and worker only | Used for joining/invitation emails (and default if `EMAIL_PROVIDER=auto`) |
+| `RESEND_FROM_EMAIL` | Sender address on a verified Resend domain | `LandForge <noreply@example.com>` |
+| `BREVO_API_KEY` | Brevo transactional email API key; secret, API and worker only | Unset disables Brevo delivery |
 | `BREVO_FROM_EMAIL` | Sender address on a verified Brevo domain | `LandForge <noreply@example.com>` |
+| `EMAIL_PROVIDER` | Default email provider (`auto`, `resend`, `brevo`) | `auto` (prefers Resend when configured) |
 | `AUTH_MODE` | API authentication mode | `oidc`; `dev` only for local development |
 | `OIDC_ISSUER` | Identity provider issuer URL | Provider-specific HTTPS URL |
 | `OIDC_AUDIENCE` | Expected API access-token audience | `landcrm-api` |
@@ -77,13 +80,14 @@ settings omitted from an env file use the defaults listed above. The web build
 variables and mobile build variables are listed in their respective example
 files under `deploy/env/`.
 
-### Brevo email delivery
+### Transactional email delivery (Resend & Brevo)
 
-Set `BREVO_API_KEY` and `BREVO_FROM_EMAIL` in the API and worker environments.
-The sender domain or address must be verified in Brevo. Invitations and billing reminders
-are queued transactionally and delivered by the worker; without both settings,
-invitations still work as pending CRM records but no email is queued. Keep the
-API key server-side and use a transactional email API key.
+Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (and/or `BREVO_API_KEY` and `BREVO_FROM_EMAIL`)
+in the API and worker environments. When Resend is configured, initial joining/invitation
+emails are sent via Resend; other transactional emails use `EMAIL_PROVIDER` (`auto`
+prefers Resend when configured, otherwise falls back to Brevo).
+The sender domain or address must be verified in the active provider. Without email
+credentials configured, invitations still work as pending CRM records but no email is queued.
 
 ### Client build variables
 

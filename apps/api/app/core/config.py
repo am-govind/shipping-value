@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     web_app_url: str = "http://localhost:5173"
     brevo_api_key: SecretStr | None = None
     brevo_from_email: str | None = None
+    resend_api_key: SecretStr | None = None
+    resend_from_email: str | None = None
+    email_provider: Literal["auto", "resend", "brevo"] = "auto"
 
     auth_mode: Literal["oidc", "dev"] = "oidc"
     oidc_issuer: str = "http://localhost:8080/realms/landcrm"

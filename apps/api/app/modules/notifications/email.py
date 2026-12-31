@@ -8,26 +8,32 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.jobs import enqueue
+from app.modules.notifications.channels import email_configured as _channels_email_configured
+from app.modules.notifications.channels import resend_configured
 
 
-def email_configured() -> bool:
-    settings = get_settings()
-    return bool(
-        settings.brevo_api_key
-        and settings.brevo_api_key.get_secret_value().strip()
-        and settings.brevo_from_email
-        and settings.brevo_from_email.strip()
-    )
+def email_configured(provider: str | None = None) -> bool:
+    return _channels_email_configured(provider)
 
 
 def queue_email(
-    session: Session, *, tenant_id: uuid.UUID, to: str, subject: str, text: str, html_body: str,
+    session: Session,
+    *,
+    tenant_id: uuid.UUID,
+    to: str,
+    subject: str,
+    text: str,
+    html_body: str,
+    provider: str | None = None,
 ) -> bool:
-    if not email_configured():
+    if not email_configured(provider):
         return False
-    enqueue(session, "notifications.send_email", {
+    payload: dict[str, str] = {
         "to": to, "subject": subject, "text": text, "html": html_body,
-    }, tenant_id=tenant_id)
+    }
+    if provider:
+        payload["provider"] = provider
+    enqueue(session, "notifications.send_email", payload, tenant_id=tenant_id)
     return True
 
 
@@ -48,7 +54,9 @@ def queue_invitation_email(session: Session, invitation, tenant_name: str) -> bo
         f"<p>Role(s): {html.escape(roles)}</p><p>Sign in with {safe_email} to accept:</p>"
         f'<p><a href="{safe_url}">Open LandForge</a></p>'
     )
+    # Prefer Resend for the initial joining/invitation email whenever configured.
+    provider = "resend" if resend_configured() else None
     return queue_email(
         session, tenant_id=invitation.tenant_id, to=invitation.email,
-        subject=subject, text=text, html_body=body,
+        subject=subject, text=text, html_body=body, provider=provider,
     )
