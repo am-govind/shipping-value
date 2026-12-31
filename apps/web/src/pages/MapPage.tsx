@@ -126,10 +126,11 @@ export function MapPage() {
       try {
         const res = await api.maps.geocode(q);
         if (cancelled) return;
-        const data: PlaceCandidate[] = res.candidates.map((c) => ({
+        const data: PlaceCandidate[] = res.map((c, idx) => ({
+          place_id: idx,
           display_name: c.label,
-          lat: String(c.lat),
-          lon: String(c.lon),
+          lat: String(c.latitude),
+          lon: String(c.longitude),
         }));
         setSuggestions(data);
         setSuggestOpen(data.length > 0);
